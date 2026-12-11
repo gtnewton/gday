@@ -115,6 +115,20 @@ Re-running is safe (idempotent). On Debian/Ubuntu, install.sh neutralises the
 stock `/etc/update-motd.d/` scripts (drops the execute bit; does not delete
 them) so they don't duplicate or override the g'day banner.
 
+To install on another machine, push this tree there over sftp, then run the
+installer on it:
+
+```bash
+./push.sh user@host:src/gday          # or sftp://user@host:2222/srv/gday
+ssh -t user@host 'cd src/gday && sudo ./install.sh'
+```
+
+`push.sh` sends what git would ship (tracked plus untracked-but-not-ignored
+files, so uncommitted work goes too), creates the remote directory, and
+overwrites in place — it does not delete remote files you removed locally.
+It needs key or agent auth (sftp batch mode never prompts for a password);
+`--dry-run` shows the sftp commands without connecting.
+
 ## Uninstall
 
 ```bash
