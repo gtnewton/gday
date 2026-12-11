@@ -1,0 +1,15 @@
+ii 	ubuntu-desktop	optional	metapackages	no
+ii 	ubuntu-minimal	optional	metapackages	no
+ii 	ubuntu-standard	optional	metapackages	no
+ii 	build-essential	optional	utils	no
+ii 	curl	optional	utils	no
+ii 	docker-ce	optional	utils	no
+ii 	firefox	optional	utils	no
+ii 	git	optional	utils	no
+ii 	htop	optional	utils	no
+ii 	jq	optional	utils	no
+ii 	neovim	optional	utils	no
+ii 	ripgrep	optional	utils	no
+ii 	tmux	optional	utils	no
+ii 	vim	optional	utils	no
+ii 	zsh	optional	utils	no

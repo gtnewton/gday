@@ -1,0 +1,15 @@
+ii 	adduser	important	admin	no
+ii 	apache2	optional	httpd	no
+ii 	bash	required	shells	yes
+ii 	debmirror	optional	net	no
+ii 	firmware-intel-graphics	optional	non-free-firmware/kernel	no
+ii 	gcc-14-base	optional	libs	no
+ii 	grep	required	utils	yes
+ii 	libc6	optional	libs	no
+ii 	linux-image-amd64	optional	kernel	no
+ii 	openssh-server	optional	net	no
+ii 	sudo	optional	admin	no
+ii 	task-ssh-server	optional	tasks	no
+ii 	tasksel	optional	admin	no
+ii 	wakeonlan	optional	net	no
+rc 	fortune-mod	required	games	no

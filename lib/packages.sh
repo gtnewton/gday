@@ -9,15 +9,37 @@
 [[ -n ${GDAY_PACKAGES_SH:-} ]] && return 0
 GDAY_PACKAGES_SH=1
 
-# packages::_apt_baseline — names in the dependency closure of the seed
-# metapackages, which apt-mark showmanual would otherwise drown the list with.
+# Ubuntu's seed metapackages; only those actually installed count as base.
+readonly GDAY_APT_SEEDS='ubuntu-minimal ubuntu-standard ubuntu-desktop-minimal ubuntu-desktop ubuntu-server-minimal ubuntu-server ubuntu-cloud-minimal'
+
+# packages::_apt_seeds — installed packages that *are* the base install, by
+# metadata rather than by name: Essential, Priority required/important/
+# standard (Debian policy's base + "standard system utilities"), Section
+# kernel or */kernel (kernel and firmware the installer picked for the
+# hardware), Debian tasks (task-*), and installed Ubuntu seed metapackages.
+packages::_apt_seeds() {
+  # shellcheck disable=SC2016  # dpkg-query's own ${field} syntax
+  gday::probe dpkg-seeds dpkg-query -W \
+      -f='${db:Status-Abbrev}\t${Package}\t${Priority}\t${Section}\t${Essential}\n' \
+    | awk -F'\t' -v seeds=" $GDAY_APT_SEEDS " '
+        $1 ~ /^ii/ && ($3 ~ /^(required|important|standard)$/ || $5 == "yes" \
+          || $4 ~ /(^|\/)kernel$/ || $2 ~ /^task-/ || index(seeds, " " $2 " ")) { print $2 }'
+}
+
+# packages::_apt_baseline — the seeds plus everything they pull in (Depends,
+# Pre-Depends and Recommends, recursively — apt installs Recommends by
+# default, so they are part of the base install too). apt-mark showmanual
+# would otherwise list the installer's whole package set: on a fresh Debian
+# server that is ~200 "manual" packages, from libc6 to grep.
 packages::_apt_baseline() {
-  local seed='ubuntu-minimal ubuntu-standard ubuntu-desktop-minimal ubuntu-desktop'
+  local -a seeds=()
+  mapfile -t seeds < <(packages::_apt_seeds)
+  (( ${#seeds[@]} )) || return 0
+  printf '%s\n' "${seeds[@]}"
   # apt-cache depends --recurse reads local cache only; never syncs.
-  # shellcheck disable=SC2086
   gday::probe apt-baseline apt-cache depends --recurse --installed \
-      --no-recommends --no-suggests --no-conflicts --no-breaks \
-      --no-replaces --no-enhances $seed \
+      --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances \
+      -- "${seeds[@]}" \
     | awk '/^[[:alnum:]]/{print $1}'
 }
 
@@ -28,7 +50,7 @@ packages::query() {
       local manual baseline
       manual=$(gday::probe apt-showmanual apt-mark showmanual)
       baseline=$(packages::_apt_baseline)
-      # Subtract the baseline closure (required, or the list is 200+).
+      # Subtract the base install (required, or the list is 200+).
       comm -23 <(sort -u <<< "$manual") <(sort -u <<< "$baseline")
       ;;
     dnf)

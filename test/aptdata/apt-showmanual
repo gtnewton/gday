@@ -1,0 +1,15 @@
+adduser
+apache2
+bash
+debmirror
+firmware-intel-graphics
+gcc-14-base
+grep
+libc6
+linux-image-amd64
+openssh-server
+sudo
+task-ssh-server
+tasksel
+wakeonlan
+fortune-mod

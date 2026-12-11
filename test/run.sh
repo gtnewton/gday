@@ -970,6 +970,37 @@ wide=$(awk 'length($0) > 80' <<< "$out" | wc -l)
 if (( wide == 0 )); then ok "units/width-80"; else fail "units/width-80 ($wide wide lines)"; fi
 rm -rf "$uf" "$uvar"
 
+# ── apt base-install strip (lib/packages.sh) ─────────────────────────────────
+hdr "apt base-install strip"
+# test/aptdata: a Debian server shaped like a real trixie install, where the
+# installer marks ~200 packages manual. Seeds come from metadata: priority
+# required/important (bash, grep, adduser), Section kernel and */kernel
+# (linux-image-amd64, firmware-intel-graphics), task-* (task-ssh-server);
+# their closure strips libc6, gcc-14-base, tasksel, openssh-server.
+# fortune-mod is priority required but only `rc` (removed): it must not seed.
+# apt-baseline holds only what the seeds pull in (real apt-cache output also
+# repeats the seeds), so each seed rule is exercised on its own.
+got=$( source "$here/lib/render.sh"; source "$here/lib/packages.sh"
+       GDAY_FIXTURE_DIR="$here/test/aptdata" GDAY_PM=apt packages::query | tr '\n' ' ' )
+if [[ $got == 'apache2 debmirror fortune-mod sudo wakeonlan ' ]]; then
+  ok "packages/apt-debian-base-stripped"
+else
+  fail "packages/apt-debian-base-stripped (got '$got')"
+fi
+# Ubuntu seed metapackages count only when installed: none installed ⇒ none
+# stripped (the old fixed seed list stripped what ubuntu-desktop *would*
+# install even on a server where it isn't).
+ad=$(mktemp -d); cp "$here/test/fixtures/apt-showmanual" "$here/test/fixtures/apt-baseline" "$ad/"
+grep -v '^ii '$'\t''ubuntu-' "$here/test/fixtures/dpkg-seeds" > "$ad/dpkg-seeds"
+got=$( source "$here/lib/render.sh"; source "$here/lib/packages.sh"
+       GDAY_FIXTURE_DIR="$ad" GDAY_PM=apt packages::_apt_seeds | wc -l )
+if (( got == 0 )); then
+  ok "packages/apt-uninstalled-seed-metapackage-ignored"
+else
+  fail "packages/apt-uninstalled-seed-metapackage-ignored (got $got seeds)"
+fi
+rm -rf "$ad"
+
 # ── snaps + flatpaks (lib/packages.sh) ────────────────────────────────────────
 hdr "snaps + flatpaks"
 # Fixtures are real `snap list`, meta/snap.yaml and `flatpak list` output

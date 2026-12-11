@@ -506,7 +506,7 @@ Package-manager queries are exact (correctness):
 
 | PM | Explicit query | Baseline strip |
 |---|---|---|
-| apt | `apt-mark showmanual` | **required** — subtract dep-closure of seed metapackages (`ubuntu-minimal`, `ubuntu-standard`, `ubuntu-desktop-minimal`/`-desktop`) or the list is 200+ |
+| apt | `apt-mark showmanual` | **required** — subtract the base install: seeds by metadata (installed + Essential, Priority required/important/standard, Section `kernel`/`*/kernel`, `task-*`, installed Ubuntu seed metapackages — never not-installed ones), plus their `apt-cache depends --recurse --installed` closure *including Recommends*. Without it a Debian server lists ~200 (libc6, grep…) (2026-12-11) |
 | dnf | `dnf repoquery --userinstalled --qf '%{name}'` | already excludes deps; MAY drop `@core` |
 | pacman | `pacman -Qqe` | subtract `pacman -Qqg base base-devel` |
 | zypper | `zypper se -i -t package`, keep `i+` rows | `i+` already = user-installed |

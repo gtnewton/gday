@@ -48,6 +48,7 @@ cap loginctl-sessions loginctl list-sessions --no-legend
 
 # package manager — capture whichever applies
 cap apt-showmanual apt-mark showmanual
+cap dpkg-seeds dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Priority}\t${Section}\t${Essential}\n'
 cap apt-check apt-get -s -o Debug::NoLocking=true upgrade
 cap dnf-userinstalled dnf repoquery --userinstalled --qf '%{name}\n'
 cap dnf-check-update dnf -q check-update

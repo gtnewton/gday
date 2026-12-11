@@ -1,0 +1,8 @@
+passwd
+libc6
+  Depends: libgcc-s1
+libgcc-s1
+  Depends: gcc-14-base
+gcc-14-base
+tasksel
+openssh-server
