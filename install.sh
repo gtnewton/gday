@@ -68,13 +68,28 @@ done
 mkdir -p "$GDAY_ETC"
 chown root:root "$GDAY_ETC"
 chmod 0755 "$GDAY_ETC"
+# An existing config is never overwritten. When it differs from the shipped
+# default, the default goes beside it as gday.conf.dist (the .pacnew /
+# .dpkg-dist convention), so options added since the first install are
+# visible; when it matches, a leftover .dist is removed (§20 convergence).
+GDAY_CONF_DIST="$GDAY_CONF.dist"
 if [[ ! -f $GDAY_CONF ]]; then
   say "installing default config → $GDAY_CONF"
   install_file "$SCRIPT_DIR/etc/gday.conf" "$GDAY_CONF" 0644
+  rm -f -- "$GDAY_CONF_DIST"
   CONFIG_STATUS='newly installed'
+elif cmp -s -- "$SCRIPT_DIR/etc/gday.conf" "$GDAY_CONF"; then
+  say "existing config matches the shipped default"
+  rm -f -- "$GDAY_CONF_DIST"
+  CONFIG_STATUS='existing, same as shipped default'
+elif [[ -f $GDAY_CONF_DIST ]] && cmp -s -- "$SCRIPT_DIR/etc/gday.conf" "$GDAY_CONF_DIST"; then
+  say "existing config preserved; shipped default unchanged at $GDAY_CONF_DIST"
+  CONFIG_STATUS="existing, preserved; shipped default at $GDAY_CONF_DIST"
 else
-  say "existing config preserved at $GDAY_CONF"
-  CONFIG_STATUS='existing, preserved'
+  say "existing config preserved; new shipped default → $GDAY_CONF_DIST"
+  say "  compare: diff -u $GDAY_CONF $GDAY_CONF_DIST"
+  install_file "$SCRIPT_DIR/etc/gday.conf" "$GDAY_CONF_DIST" 0644
+  CONFIG_STATUS="existing, preserved; NEW shipped default at $GDAY_CONF_DIST"
 fi
 
 # ── Plugin examples ──────────────────────────────────────────────────────────

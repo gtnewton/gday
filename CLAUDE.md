@@ -667,6 +667,10 @@ a deliberate no.
   directories, not just files: MUST NOT rely on umask for any directory that
   ends up holding root-executed content (`/etc/gday`, `status.d`, timer
   drop-in dirs).
+- **Config is never overwritten.** An existing `gday.conf` that differs from
+  the shipped default gets the default beside it as `gday.conf.dist`
+  (`.pacnew`/`.dpkg-dist` convention; gday never reads it); a matching one
+  removes any leftover `.dist` (2026-12-11).
 - No upgrade-migration machinery in v1 (nothing to migrate).
 
 ## 21. Build order

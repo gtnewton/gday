@@ -115,6 +115,11 @@ Re-running is safe (idempotent). On Debian/Ubuntu, install.sh neutralises the
 stock `/etc/update-motd.d/` scripts (drops the execute bit; does not delete
 them) so they don't duplicate or override the g'day banner.
 
+An existing `/etc/gday/gday.conf` is never overwritten. If it differs from the
+shipped default, the new default is written beside it as `gday.conf.dist`
+(compare with `diff -u /etc/gday/gday.conf{,.dist}`), so options added in later
+versions stay discoverable; the `.dist` file is removed once they match.
+
 To install on another machine, push this tree there over sftp, then run the
 installer on it:
 
