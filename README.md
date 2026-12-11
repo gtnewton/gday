@@ -170,6 +170,15 @@ GDAY_ALERTS_MAX_ROWS=8
 # Producers that MUST report — missing/stale/rejected each get their own
 # warning line instead of silently vanishing (default: none)
 GDAY_ALERTS_EXPECT='nightly-check'
+
+# Failed systemd units: units that matter on this machine (❌ when failed),
+# and units whose failure is harmless here (counted, never flagged).
+# Space-separated globs; a bare name means its .service (default: none)
+GDAY_UNITS_CRITICAL='ssh.service docker.service'
+GDAY_UNITS_IGNORE='casper-md5check'
+
+# Days a unit's failure history is kept after it was last seen failing
+GDAY_UNITS_HISTORY_DAYS=14
 ```
 
 Cadences (static, updates, refresh intervals) live in the systemd `.timer`
@@ -194,6 +203,27 @@ gday --write-motd    write /etc/motd (GDAY_MOTD_STYLE) + the full report (used b
 gday --version       print version
 gday --help          this help
 ```
+
+## Failed units
+
+A failed unit is not automatically a problem, so STATUS triages them rather
+than listing them all as faults. Each refresh reads `systemctl show` for every
+failed unit and keeps a small failure history in
+`/var/lib/gday/failed-units.state` (failure *events* per unit and how many
+boots they spanned; entries expire after `GDAY_UNITS_HISTORY_DAYS`).
+
+| Shown as | When |
+|---|---|
+| ❌ | the unit is in `GDAY_UNITS_CRITICAL` |
+| ⚠️ | an enabled long-running service or mount is down; systemd gave up restarting it; it keeps failing (3 failures, or failures on 2 boots); or its metadata is unreadable |
+| plain row, full report only | a one-off failure of a one-shot job, a disabled optional service, a `dependency` casualty, a removed or masked unit |
+| counted only | the unit is in `GDAY_UNITS_IGNORE` |
+
+Only ❌ and ⚠️ reach the brief banner, so a harmless failure leaves it
+**All clear**. Whether a unit matters on *this* machine (ssh on a server,
+cups on a laptop) is not something systemd metadata can tell, hence the
+critical list. A unit that fails harmlessly every boot will reach ⚠️ by the
+repeat rule; add it to `GDAY_UNITS_IGNORE`.
 
 ## Status plugins
 

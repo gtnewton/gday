@@ -45,7 +45,7 @@ gday::_load_conf() {
   # regardless of whether a conf file was found, so a value pre-set in the
   # environment (e.g. by tests) gets the same validation as one from the file.
   local v val
-  for v in GDAY_BAR_WIDTH GDAY_ALERTS_MAX_ROWS GDAY_BRIEF_DISK_PCT; do
+  for v in GDAY_BAR_WIDTH GDAY_ALERTS_MAX_ROWS GDAY_BRIEF_DISK_PCT GDAY_UNITS_HISTORY_DAYS; do
     val=${!v:-}
     if [[ -n $val && ! $val =~ ^[0-9]+$ ]]; then
       printf 'gday: warning: invalid %s=%q in %s; using default\n' "$v" "$val" "$conf" >&2
@@ -69,7 +69,7 @@ gday::_load_conf() {
 }
 gday::_load_conf
 
-for _lib in render detect hardware network banner os disk status alerts packages updates; do
+for _lib in render detect hardware network banner os disk units status alerts packages updates; do
   if [[ -r "$GDAY_LIB/${_lib}.sh" ]]; then
     # shellcheck source=/dev/null
     source "$GDAY_LIB/${_lib}.sh"
@@ -319,6 +319,11 @@ gday::_atomic_write() {
 # write warns and leaves `gday --full` showing the previous report.
 gday::write_motd() {
   local full motd
+  # The one path that records failed-unit history (lib/units.sh): a preview
+  # merges it in memory and writes nothing.
+  # shellcheck disable=SC2034  # read by lib/units.sh
+  GDAY_UNITS_RECORD=1
+  mkdir -p -- "$GDAY_VAR" 2>/dev/null || true
   gday::_collect
   full=$(gday::_render_full)
   if [[ ${GDAY_MOTD_STYLE:-brief} == full ]]; then
@@ -326,7 +331,6 @@ gday::write_motd() {
   else
     motd=$(gday::_render_brief)
   fi
-  mkdir -p -- "$GDAY_VAR" 2>/dev/null || true
   gday::_atomic_write "$GDAY_VAR/report.txt" "$full" \
     || printf 'gday: warning: could not write %s\n' "$GDAY_VAR/report.txt" >&2
   gday::_atomic_write "$GDAY_MOTD" "$motd"

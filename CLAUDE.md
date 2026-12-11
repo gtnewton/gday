@@ -141,13 +141,18 @@ i.e. a `jq` dependency or hand-rolled fragility — directly against the
 minimal-dependency rule, for data with exactly one consumer. Pre-rendered text
 is the correct, dependency-free choice. Files MUST be `0644`, root-owned.
 
+One deliberate exception (2026-12-11): `failed-units.state` is *state*, not
+a cache — per-unit failure history the refresh tier read-modify-writes. It is
+TSV (one line per unit, read with plain `read`, no `jq`), capped at 50 lines,
+expired after `GDAY_UNITS_HISTORY_DAYS`, and written only by `--write-motd`.
+
 ## 8. Installed layout
 
 ```
 /usr/local/bin/gday               # main CLI
 /usr/local/lib/gday/              # library, sourced by gday
   detect.sh hardware.sh network.sh banner.sh packages.sh disk.sh os.sh
-  status.sh alerts.sh updates.sh render.sh
+  status.sh units.sh alerts.sh updates.sh render.sh
 /etc/gday/gday.conf               # config
 /etc/gday/status.d/               # user plugins (executable, run as root)
 /etc/gday/banner.txt              # optional: GDAY_BANNER_FILE override art
@@ -155,6 +160,8 @@ is the correct, dependency-free choice. Files MUST be `0644`, root-owned.
                                   #         pkgs.txt updates.txt smart.txt
                                   # report.txt: full report, refresh tier
                                   #         (what `gday --full` prints)
+                                  # failed-units.state: failure history,
+                                  #         refresh tier (§7 exception)
                                   # install state: install-rollback.txt,
                                   #         motd.orig (both consumed/removed
                                   #         by uninstall.sh — see §20)
@@ -368,14 +375,24 @@ Core glyph-flagged lines:
 - **Reboot required** — Debian `/run/reboot-required`; Fedora
   `dnf needs-restarting -r` (exit 1); generic fallback: running kernel ≠ newest
   installed.
-- **Services** — `systemctl --failed --no-legend | wc -l`. Full report lists
-  every failed unit (no cap) then how to dig in: one unit ⇒
-  `→ systemctl status <name>`, `→ journalctl -b -u <name>`; several ⇒
-  `→ systemctl --failed` first (brief keeps only that line, having dropped
-  the names), then the status/journalctl forms with a `<unit>` placeholder
-  and a short gloss. `reset-failed` deliberately not suggested — it only
-  hides an understood failure until reboot; harmless-failure handling is
-  `FEATURE_REQUEST.md`'s job.
+- **Services** — failed units triaged (`lib/units.sh`, 2026-12-11; plan:
+  `planning/failed-unit-triage.md`). `systemctl --failed --no-legend` for
+  names, then one `systemctl show -p …` for all of them. Severity, first
+  match wins: `GDAY_UNITS_IGNORE` ⇒ ignore; `GDAY_UNITS_CRITICAL` ⇒ ❌;
+  no metadata ⇒ ⚠️; not-found/masked or `Result=dependency` ⇒ info;
+  `start-limit-hit` ⇒ ⚠️; repeated (≥ 3 events or ≥ 2 boots in the history
+  window) ⇒ ⚠️; non-oneshot and enabled/static ⇒ ⚠️ ("down"); else info.
+  **Critical is never inferred** — ssh and cups have the same metadata; only
+  the operator knows what matters on a machine. No shipped name lists.
+  History counts failure *events* keyed by boot id +
+  `InactiveEnterTimestampMonotonic`, not observations (the refresh sees a
+  still-failed unit 288×/day). ❌/⚠️: one glyph line each (cap 5, then
+  `… and N more`), then pointers (one unit ⇒ concrete `systemctl status`/
+  `journalctl -b -u`; several ⇒ `systemctl --failed` first), then the
+  `GDAY_UNITS_IGNORE` hint if any ⚠️. Info units share one plain row (full
+  only ⇒ brief stays All clear); ignored ones are only counted.
+  `reset-failed` deliberately not suggested — it only hides an understood
+  failure until reboot.
 - **Disks** — summarise SMART results cached by the static tier.
 - **Alerts** — see the dedicated subsection below, rendered between Disks and
   the `status.d` plugins.
@@ -506,7 +523,8 @@ options.** An invalid value MUST warn (journal/stderr) and fall back to the
 default; it MUST NOT abort (consistent with §1). Keys at minimum: enabled
 sections, banner override file + subtitle toggle, network interface override,
 disk include/exclude globs, bar width, alerts
-directory/max-age/max-rows/expect, cadences, emoji/accent toggle,
+directory/max-age/max-rows/expect, failed-unit critical/ignore lists and
+history days, cadences, emoji/accent toggle,
 `GDAY_MOTD_STYLE` (brief|full), `GDAY_BRIEF_DISK_PCT`. (`GDAY_MOTD` is the
 motd *path* — an environment override used by tests, not a style key.)
 

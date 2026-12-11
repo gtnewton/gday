@@ -199,7 +199,7 @@ for fdir in "${fixture_dirs[@]}"; do
   run_section "status/header" "$fdir" -- "STATUS"
   if grep -q 'failed' "$fdir/systemctl-failed" 2>/dev/null && \
      [[ $(wc -l < "$fdir/systemctl-failed") -gt 0 ]]; then
-    run_section "status/failed-units" "$fdir" -- "failed unit"
+    run_section "status/failed-units" "$fdir" -- ".service"
   fi
 
   # ── Packages + SMART (both need the static cache) ────────────────────────
@@ -646,14 +646,14 @@ if grep -qF 'gday --full for details' <<< "$out" && ! grep -qF 'HARDWARE' <<< "$
 else
   fail "brief/no-section-headers-footer-hint"
 fi
-if grep -qF '3 updates available' <<< "$out" && grep -qF '1 failed unit' <<< "$out" \
+if grep -qF '3 updates available' <<< "$out" && grep -qF '⚠️  fwupd-refresh.service failed' <<< "$out" \
    && grep -qF '→ systemctl status fwupd-refresh.service' <<< "$out"; then
   ok "brief/attention-lines-and-pointer-kept"
 else
   fail "brief/attention-lines-and-pointer-kept"
 fi
-# Continuation detail (the unit name line) is dropped; ✅ lines are dropped.
-if ! grep -qE '^ +fwupd-refresh\.service$' <<< "$out" && ! grep -qF '✅' <<< "$out"; then
+# Continuation/hint detail is dropped; ✅ lines are dropped.
+if ! grep -qF 'journalctl' <<< "$out" && ! grep -qF '✅' <<< "$out"; then
   ok "brief/detail-and-ok-lines-dropped"
 else
   fail "brief/detail-and-ok-lines-dropped"
@@ -764,7 +764,7 @@ printf '%s\n' '● casper-md5check.service loaded failed failed casper-md5check 
   > "$fdir2/systemctl-failed"
 full=$(GDAY_MOTD_STYLE=full GDAY_FIXTURE_DIR="$fdir2" GDAY_VAR="$bvar" "$gday" 2>/dev/null) || true
 out=$(GDAY_FIXTURE_DIR="$fdir2" GDAY_VAR="$bvar" "$gday" --brief 2>/dev/null) || true
-if grep -qF '3 failed units' <<< "$full" && grep -qF 'casper-md5check.service' <<< "$full" \
+if [[ $(grep -c '⚠️  .*\.service failed' <<< "$full") -eq 3 ]] && grep -qF 'casper-md5check.service' <<< "$full" \
    && grep -qF 'systemd-networkd-wait-online.service' <<< "$full" \
    && grep -qF '→ systemctl --failed' <<< "$full" \
    && grep -qF '→ systemctl status <unit>' <<< "$full" \
@@ -774,7 +774,7 @@ else
   fail "failed-units/full-lists-all-and-hints"
 fi
 if [[ $(grep -c '→' <<< "$out") -eq 1 ]] && grep -qF '→ systemctl --failed' <<< "$out" \
-   && ! grep -qF 'casper-md5check' <<< "$out"; then
+   && [[ $(grep -c '⚠️  .*\.service failed' <<< "$out") -eq 3 ]]; then
   ok "failed-units/brief-one-pointer"
 else
   fail "failed-units/brief-one-pointer"
@@ -816,6 +816,159 @@ else
   fail "bare/previews-full-when-style-full"
 fi
 rm -rf "$bvar" "$sparse_b"
+
+# ── failed-unit triage (lib/units.sh) ─────────────────────────────────────────
+hdr "failed-unit triage"
+# Classification: a pure function over metadata + history counts.
+cls() {
+  ( source "$here/lib/render.sh"; source "$here/lib/units.sh"
+    GDAY_UNITS_CRITICAL=${UC:-} GDAY_UNITS_IGNORE=${UI:-} units::classify "$@" )
+}
+ucheck() {  # ucheck <label> <expected> <classify args…>
+  local label=$1 want=$2 got; shift 2
+  got=$(cls "$@")
+  if [[ $got == "$want" ]]; then ok "units/$label"; else fail "units/$label (got '$got', want '$want')"; fi
+}
+#                                           unit              meta type    load      ufs      result          ev bt
+ucheck harmless-oneshot-first 'info oneshot'          x.service 1 oneshot loaded enabled  exit-code       1 1
+ucheck oneshot-timeout-first  'info oneshot'          x.service 1 oneshot loaded static   timeout         1 1
+ucheck repeated-events        'investigate repeated'  x.service 1 oneshot loaded static   exit-code       3 1
+ucheck repeated-across-boots  'investigate repeated'  x.service 1 oneshot loaded static   exit-code       2 2
+ucheck two-events-one-boot    'info oneshot'          x.service 1 oneshot loaded static   exit-code       2 1
+ucheck persistent-enabled     'investigate down'      x.service 1 notify  loaded enabled  exit-code       1 1
+ucheck persistent-timeout     'investigate down'      x.service 1 simple  loaded enabled  timeout         1 1
+ucheck disabled-optional      'info disabled'         x.service 1 simple  loaded disabled exit-code       1 1
+ucheck result-dependency      'info dependency'       x.service 1 simple  loaded enabled  dependency      1 1
+ucheck start-limit-hit        'investigate looping'   x.service 1 simple  loaded enabled  start-limit-hit 1 1
+ucheck unit-file-gone         'info gone'             x.service 1 ''      not-found ''    exit-code       1 1
+ucheck missing-metadata       'investigate unknown'   x.service 0 ''      ''     ''       ''              1 1
+ucheck failed-mount           'investigate down'      x.mount   1 ''      loaded generated exit-code      1 1
+UC='ssh.service' ucheck critical-list   'critical critical'  ssh.service 1 oneshot loaded enabled exit-code 1 1
+UI='casper-*'    ucheck ignore-glob     'ignore ignored'     casper-md5check.service 1 oneshot loaded enabled exit-code 1 1
+UI='geoipupdate' ucheck ignore-bare-name 'ignore ignored'    geoipupdate.service 1 oneshot loaded enabled exit-code 1 1
+UI='*'           ucheck ignore-beats-critical 'ignore ignored' ssh.service 1 simple loaded enabled exit-code 1 1
+got=$( source "$here/lib/units.sh"; units::result_text exit-code 2; printf '|'; units::result_text timeout 0 )
+if [[ $got == 'exit status 2|timed out' ]]; then ok "units/result-text"; else fail "units/result-text ($got)"; fi
+
+# End to end: history across refreshes and boots. Fixtures are real
+# `systemctl show` block format (captured 2026-12-11, systemd 255).
+uf=$(mktemp -d); uvar=$(mktemp -d)
+cp "$sparse_b"/* "$uf/" 2>/dev/null || cp "$fx"/{os-release,uptime,hostname,df} "$uf/"
+ublock() {  # ublock <unit> <desc> <type> <ufs> <result> <mono>
+  printf 'Type=%s\nResult=%s\nExecMainCode=1\nExecMainStatus=1\nId=%s\nDescription=%s\nLoadState=loaded\nActiveState=failed\nSubState=failed\nUnitFileState=%s\nInactiveEnterTimestampMonotonic=%s\n' \
+    "$3" "$5" "$1" "$2" "$4" "$6"
+}
+uset() {  # uset <boot> <mono> — apt-daily.service failed with that event key
+  printf '%s\n' "$1" > "$uf/boot-id"
+  printf '● apt-daily.service loaded failed failed Daily apt download activities\n' > "$uf/systemctl-failed"
+  ublock apt-daily.service 'Daily apt download activities' oneshot static exit-code "$2" > "$uf/systemctl-show-failed"
+}
+urun() {  # urun <now> [record] — STATUS section; record ⇒ history written
+  GDAY_FIXTURE_DIR="$uf" GDAY_VAR="$uvar" GDAY_NOW="$1" GDAY_UNITS_RECORD="${2:-0}" \
+    "$gday" --section status 2>/dev/null || true
+}
+ufield() { awk -F'\t' -v u="$1" -v f="$2" '$1 == u { print $f }' "$uvar/failed-units.state" 2>/dev/null; }
+t0=1765000000
+
+uset bootA 1000
+out=$(urun "$t0")
+if [[ ! -e $uvar/failed-units.state ]] && grep -qF 'apt-daily.service (failed once)' <<< "$out"; then
+  ok "units/preview-writes-no-state"
+else
+  fail "units/preview-writes-no-state"
+fi
+out=$(urun "$t0" 1)
+if grep -qF 'Failed units apt-daily.service (failed once)' <<< "$out" && ! grep -qF '⚠️  apt-daily' <<< "$out" \
+   && grep -qF 'All clear' <<< "$(GDAY_FIXTURE_DIR="$uf" GDAY_VAR="$uvar" GDAY_NOW="$t0" "$gday" --brief 2>/dev/null)" \
+   && [[ $(ufield apt-daily.service 4) == 1 ]]; then
+  ok "units/first-transient-is-minor-brief-all-clear"
+else
+  fail "units/first-transient-is-minor-brief-all-clear"
+fi
+urun $(( t0 + 300 )) 1 >/dev/null; urun $(( t0 + 600 )) 1 >/dev/null
+if [[ $(ufield apt-daily.service 4) == 1 ]]; then
+  ok "units/same-event-not-recounted-per-refresh"
+else
+  fail "units/same-event-not-recounted-per-refresh (events=$(ufield apt-daily.service 4))"
+fi
+: > "$uf/systemctl-failed"; : > "$uf/systemctl-show-failed"
+out=$(urun $(( t0 + 900 )) 1)
+if grep -qF 'No failed units' <<< "$out" && [[ $(ufield apt-daily.service 9) == recovered ]]; then
+  ok "units/recovered-not-shown-history-kept"
+else
+  fail "units/recovered-not-shown-history-kept"
+fi
+uset bootA 2000; out=$(urun $(( t0 + 1200 )) 1)
+if grep -qF 'apt-daily.service (failed 2×)' <<< "$out" && [[ $(ufield apt-daily.service 9) == failed ]]; then
+  ok "units/fails-again-same-boot-still-minor"
+else
+  fail "units/fails-again-same-boot-still-minor"
+fi
+uset bootA 3000; out=$(urun $(( t0 + 1500 )) 1)
+if grep -qF '⚠️  apt-daily.service keeps failing · 3× this boot (exit status 1)' <<< "$out" \
+   && grep -qF '→ GDAY_UNITS_IGNORE' <<< "$out"; then
+  ok "units/repeated-escalates"
+else
+  fail "units/repeated-escalates"; printf '%s\n' "$out" | sed 's/^/      /'
+fi
+# Across boots: a fresh history, one failure on each of two boots.
+rm -f "$uvar/failed-units.state"
+uset bootA 5000; urun "$t0" 1 >/dev/null
+uset bootB 400;  out=$(urun $(( t0 + 86400 )) 1)
+brief=$(GDAY_FIXTURE_DIR="$uf" GDAY_VAR="$uvar" GDAY_NOW=$(( t0 + 86400 )) "$gday" --brief 2>/dev/null) || true
+if grep -qF 'apt-daily.service keeps failing · 2× on 2 boots' <<< "$out" \
+   && grep -qF 'apt-daily.service keeps failing' <<< "$brief"; then
+  ok "units/repeated-across-boots"
+else
+  fail "units/repeated-across-boots"
+fi
+# Pruned once not seen failing for GDAY_UNITS_HISTORY_DAYS (14).
+: > "$uf/systemctl-failed"; : > "$uf/systemctl-show-failed"
+urun $(( t0 + 86400 * 2 )) 1 >/dev/null
+urun $(( t0 + 86400 * 16 )) 1 >/dev/null
+if [[ -z $(ufield apt-daily.service 1) ]]; then ok "units/history-pruned-after-window"; else fail "units/history-pruned-after-window"; fi
+# Malformed state lines are skipped, not fatal.
+printf 'garbage\n$(touch /tmp/x)\t1\t2\t3\t4\tk\tb\tr\tfailed\nok.service\tx\t1\t1\t1\tk\tb\tr\tfailed\nfine.service\t1\t1\t1\t1\tk\tb\tr\trecovered\n' \
+  > "$uvar/failed-units.state"
+urun $(( t0 + 86400 * 16 )) 1 >/dev/null
+if [[ $(wc -l < "$uvar/failed-units.state") -eq 0 || $(cut -f1 "$uvar/failed-units.state") == fine.service ]] \
+   && ! grep -qF 'garbage' "$uvar/failed-units.state"; then
+  ok "units/malformed-state-skipped"
+else
+  fail "units/malformed-state-skipped"
+fi
+# Critical persistent daemon, a dependency casualty and an ignored unit.
+rm -f "$uvar/failed-units.state"; printf 'bootC\n' > "$uf/boot-id"
+printf '%s\n' '● ssh.service loaded failed failed OpenBSD Secure Shell server' \
+  '● sshd-keygen.service loaded failed failed SSH key generation' \
+  '● casper-md5check.service loaded failed failed casper-md5check Verify Live ISO checksums' \
+  > "$uf/systemctl-failed"
+{ ublock ssh.service 'OpenBSD Secure Shell server' notify enabled exit-code 900; echo
+  ublock sshd-keygen.service 'SSH key generation' oneshot static dependency 0; echo
+  ublock casper-md5check.service 'casper-md5check Verify Live ISO checksums' oneshot enabled exit-code 800
+} > "$uf/systemctl-show-failed"
+out=$(GDAY_UNITS_CRITICAL='ssh.service' GDAY_UNITS_IGNORE='casper-md5check' urun "$t0")
+brief=$(GDAY_UNITS_CRITICAL='ssh.service' GDAY_UNITS_IGNORE='casper-md5check' \
+  GDAY_FIXTURE_DIR="$uf" GDAY_VAR="$uvar" GDAY_NOW="$t0" "$gday" --brief 2>/dev/null) || true
+if grep -qF '❌  ssh.service down · OpenBSD Secure Shell server' <<< "$out" \
+   && grep -qF 'Also failed  sshd-keygen.service (dependency failed) · 1 ignored' <<< "$out" \
+   && grep -qF '→ systemctl status ssh.service' <<< "$out" \
+   && ! grep -qF 'casper' <<< "$out" \
+   && grep -qF '❌  ssh.service down' <<< "$brief" && ! grep -qF 'sshd-keygen' <<< "$brief"; then
+  ok "units/critical-dependency-ignored"
+else
+  fail "units/critical-dependency-ignored"; printf '%s\n' "$out" | sed 's/^/      /'
+fi
+out=$(GDAY_UNITS_IGNORE='*' urun "$t0")
+if grep -qF '✅  No failed units needing attention (3 ignored)' <<< "$out"; then
+  ok "units/all-ignored"
+else
+  fail "units/all-ignored"
+fi
+out=$(urun "$t0")
+wide=$(awk 'length($0) > 80' <<< "$out" | wc -l)
+if (( wide == 0 )); then ok "units/width-80"; else fail "units/width-80 ($wide wide lines)"; fi
+rm -rf "$uf" "$uvar"
 
 # ── status.d example: 40-pkg-versions ─────────────────────────────────────────
 # The plugin is standalone (not sourced into gday), so it is tested directly:

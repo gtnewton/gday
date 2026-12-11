@@ -41,47 +41,124 @@ status::_hint() {
   render::cont "${cmd}$(printf '%*s' "$pad" '')${gloss}"
 }
 
-# status::services — live count of failed systemd units.
+# status::_fit <text> — clip a glyph line's text to the 80-column budget
+# (indent + 2-cell glyph + 2 spaces before it), with a trailing ellipsis.
+status::_fit() {
+  local LC_ALL=C.UTF-8 s=$1 max=$(( GDAY_WIDTH - GDAY_INDENT - GDAY_EMOJI_CELLS - 2 ))
+  if (( ${#s} > max )); then printf '%s…' "${s:0:max-1}"; else printf '%s' "$s"; fi
+}
+
+# status::_unit_msg <reason> <unit> <events> <boots> <oneshot> <result> <desc>
+# — the text of a critical/investigate line: what is wrong, then why.
+status::_unit_msg() {
+  local reason=$1 u=$2 events=$3 boots=$4 oneshot=$5 rtext=$6 desc=$7 where
+  case $reason in
+    repeated)
+      if (( boots > 1 )); then where="on ${boots} boots"; else where='this boot'; fi
+      printf '%s keeps failing · %s× %s%s' "$u" "$events" "$where" "${rtext:+ ($rtext)}" ;;
+    looping)  printf '%s restarting too often%s' "$u" "${desc:+ · $desc}" ;;
+    unknown)  printf '%s failed' "$u" ;;
+    *)
+      if (( oneshot )); then
+        printf '%s failed%s' "$u" "${rtext:+ · $rtext}"
+      else
+        local why=${desc:-$rtext}
+        printf '%s down%s' "$u" "${why:+ · $why}"
+      fi ;;
+  esac
+}
+
+# status::_minor_why <reason> <events> — short note for an informational unit.
+status::_minor_why() {
+  case $1 in
+    gone)       printf 'unit file gone' ;;
+    masked)     printf 'masked' ;;
+    dependency) printf 'dependency failed' ;;
+    disabled)   printf 'not enabled' ;;
+    *)          if (( $2 > 1 )); then printf 'failed %s×' "$2"; else printf 'failed once'; fi ;;
+  esac
+}
+
+# status::_unit_pointers <unit…> — how to find out more. The first pointer is
+# the one brief keeps, so with several units it must stand alone
+# (`systemctl --failed`, not a `<unit>` placeholder).
+status::_unit_pointers() {
+  if (( $# == 1 )); then
+    render::cont "→ systemctl status $1"
+    render::cont "→ journalctl -b -u $1"
+  elif (( $# > 1 )); then
+    render::cont "→ systemctl --failed"
+    status::_hint '→ systemctl status <unit>' 'why it failed + recent log'
+    status::_hint '→ journalctl -b -u <unit>' 'full log since boot'
+  fi
+}
+
+# status::services — failed systemd units, triaged by lib/units.sh. Critical
+# (❌) and investigate (⚠️) units get a glyph line each — these reach the
+# brief banner. Informational ones share one plain row (full report only),
+# so a harmless failure never makes the machine look unhealthy; ignored ones
+# are only counted. `reset-failed` is deliberately not suggested: it only
+# hides an understood failure until reboot — GDAY_UNITS_IGNORE is the fix.
 status::services() {
   command -v systemctl >/dev/null 2>&1 || [[ -n ${GDAY_FIXTURE_DIR:-} ]] || return 0
-  local out n
-  out=$(gday::probe systemctl-failed systemctl --failed --no-legend)
-  n=$(printf '%s' "$out" | grep -c '[^[:space:]]' || true)
-  if (( n > 0 )); then
-    render::status "$GDAY_FAULT" "${n} failed unit$([[ $n -ne 1 ]] && printf s)"
-    local line name first=''
-    while IFS= read -r line; do
-      [[ -n $line ]] || continue
-      # `systemctl --failed` prefixes each row with a state glyph (●) before
-      # the unit name on modern systemd, so the naive "first whitespace-
-      # delimited token" grabs the glyph, not the name. Unit types are a
-      # fixed, closed set, so scan for the first field ending in a known
-      # suffix — works whether or not the glyph column is present.
-      name=$(awk '{
-        for (i = 1; i <= NF; i++) {
-          if ($i ~ /\.(service|socket|target|mount|automount|swap|timer|path|slice|scope|device)$/) {
-            print $i; exit
-          }
-        }
-      }' <<< "$line")
-      [[ -n $name ]] || name=${line%%[[:space:]]*}   # best-effort fallback
-      [[ -z $first ]] && first=$name
-      render::cont "$name"
-    done <<< "$out"
-    # How to find out more, and why it failed. The first pointer is the one
-    # brief mode keeps (gday::_brief_status_filter keeps only the first →
-    # line), and brief drops the unit names — so with several units the
-    # first pointer must stand alone: `--failed`, not a `<unit>` placeholder.
-    if (( n == 1 )) && [[ -n $first ]]; then
-      render::cont "→ systemctl status $first"
-      render::cont "→ journalctl -b -u $first"
+  local tri sev reason u events boots oneshot rtext desc
+  local -a crit=() inv=() glyph_units=() minor=() minor_units=()
+  local ignored=0 shown=0 cap=5 total line
+  tri=$(units::triage) || tri=''
+  while IFS=$'\t' read -r sev reason u events boots oneshot rtext desc; do
+    [[ -n $u ]] || continue
+    case $sev in
+      ignore) ignored=$(( ignored + 1 )) ;;
+      critical|investigate)
+        line=$(status::_fit "$(status::_unit_msg "$reason" "$u" "$events" "$boots" "$oneshot" "$rtext" "$desc")")
+        if [[ $sev == critical ]]; then crit+=("$line"); else inv+=("$line"); fi
+        glyph_units+=("$u") ;;
+      *)
+        minor+=("$u ($(status::_minor_why "$reason" "$events"))")
+        minor_units+=("$u") ;;
+    esac
+  done <<< "$tri"
+
+  total=$(( ${#crit[@]} + ${#inv[@]} ))
+  if (( total == 0 && ${#minor[@]} == 0 )); then
+    if (( ignored )); then
+      render::status "$GDAY_OK" "No failed units needing attention (${ignored} ignored)"
     else
-      render::cont "→ systemctl --failed"
-      status::_hint '→ systemctl status <unit>' 'why it failed + recent log'
-      status::_hint '→ journalctl -b -u <unit>' 'full log since boot'
+      render::status "$GDAY_OK" 'No failed units'
+    fi
+    return 0
+  fi
+
+  for line in "${crit[@]}"; do
+    if (( shown < cap )); then render::status "$GDAY_FAULT" "$line"; fi
+    shown=$(( shown + 1 ))
+  done
+  for line in "${inv[@]}"; do
+    if (( shown < cap )); then render::status "$GDAY_WARN" "$line"; fi
+    shown=$(( shown + 1 ))
+  done
+  if (( total > cap )); then
+    render::cont "… and $(( total - cap )) more → systemctl --failed"
+  fi
+
+  local tail=''
+  if (( ignored )); then tail=" · ${ignored} ignored"; fi
+  local joined
+  joined=$(printf '%s, ' "${minor[@]}"); joined=${joined%, }
+
+  if (( total )); then
+    status::_unit_pointers "${glyph_units[@]}"
+    if (( ${#inv[@]} )); then
+      status::_hint '→ GDAY_UNITS_IGNORE' 'gday.conf: hide a harmless unit'
+    fi
+    if (( ${#minor[@]} )); then
+      render::row 'Also failed' "${joined}${tail}"
+    elif (( ignored )); then
+      render::row 'Also failed' "${ignored} ignored"
     fi
   else
-    render::status "$GDAY_OK" 'No failed units'
+    render::row 'Failed units' "${joined}${tail}"
+    status::_unit_pointers "${minor_units[@]}"
   fi
 }
 
