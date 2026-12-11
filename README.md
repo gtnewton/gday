@@ -89,7 +89,7 @@ Three systemd timer tiers keep the banner fresh without per-login cost:
 
 | Tier | Cadence | What it does |
 |---|---|---|
-| Static | boot + daily | Banner art, hardware, full package list |
+| Static | boot + daily | Banner art, hardware, full package list (plus snaps and system flatpaks) |
 | Updates | hourly | Pending update count, reboot-required flag |
 | Refresh | every 5 min | Reads caches + live network/disk/uptime → writes `/etc/motd` and the full report |
 
@@ -306,6 +306,7 @@ g'day is designed to always produce a useful banner:
 - figlet/toilet absent → hostname in a plain bordered box
 - Headless system (no DE) → Desktop line omitted
 - No default route → the NETWORK section is omitted entirely
+- No snapd or flatpak → their counts are left out of EXPLICITLY INSTALLED
 - Any probe failure → that row omitted; all other sections unaffected
 
 ## Layout

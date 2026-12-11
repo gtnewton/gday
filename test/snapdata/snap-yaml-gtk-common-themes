@@ -1,0 +1,182 @@
+name: gtk-common-themes
+version: 0.1-81-g442e511
+summary: All the (common) themes
+description: 'A snap that exports the GTK and icon themes used on various Linux distros.
+
+  '
+architectures:
+- all
+base: bare
+confinement: strict
+grade: stable
+slots:
+  gtk-2-themes:
+    interface: content
+    source:
+      read:
+      - $SNAP/share/gtk2/Adwaita
+      - $SNAP/share/gtk2/Adwaita-dark
+      - $SNAP/share/gtk2/HighContrast
+      - $SNAP/share/gtk2/Ambiance
+      - $SNAP/share/gtk2/Radiance
+      - $SNAP/share/gtk2/Arc
+      - $SNAP/share/gtk2/Arc-Dark
+      - $SNAP/share/gtk2/Arc-Darker
+      - $SNAP/share/gtk2/Breeze
+      - $SNAP/share/gtk2/Breeze-Dark
+      - $SNAP/share/gtk2/Yaru
+      - $SNAP/share/gtk2/Yaru-bark
+      - $SNAP/share/gtk2/Yaru-blue
+      - $SNAP/share/gtk2/Yaru-magenta
+      - $SNAP/share/gtk2/Yaru-olive
+      - $SNAP/share/gtk2/Yaru-prussiangreen
+      - $SNAP/share/gtk2/Yaru-purple
+      - $SNAP/share/gtk2/Yaru-red
+      - $SNAP/share/gtk2/Yaru-sage
+      - $SNAP/share/gtk2/Yaru-viridian
+      - $SNAP/share/gtk2/Yaru-dark
+      - $SNAP/share/gtk2/Yaru-bark-dark
+      - $SNAP/share/gtk2/Yaru-blue-dark
+      - $SNAP/share/gtk2/Yaru-magenta-dark
+      - $SNAP/share/gtk2/Yaru-olive-dark
+      - $SNAP/share/gtk2/Yaru-prussiangreen-dark
+      - $SNAP/share/gtk2/Yaru-purple-dark
+      - $SNAP/share/gtk2/Yaru-red-dark
+      - $SNAP/share/gtk2/Yaru-sage-dark
+      - $SNAP/share/gtk2/Yaru-viridian-dark
+      - $SNAP/share/gtk2/elementary
+      - $SNAP/share/gtk2/Ambiant-MATE
+      - $SNAP/share/gtk2/Ambiant-MATE-Dark
+      - $SNAP/share/gtk2/Radiant-MATE
+      - $SNAP/share/gtk2/Yaru-MATE-light
+      - $SNAP/share/gtk2/Yaru-MATE-dark
+      - $SNAP/share/gtk2/Yaru-mate
+      - $SNAP/share/gtk2/Yaru-mate-dark
+      - $SNAP/share/gtk2/Matcha-aliz
+      - $SNAP/share/gtk2/Matcha-azul
+      - $SNAP/share/gtk2/Matcha-dark-aliz
+      - $SNAP/share/gtk2/Matcha-dark-azul
+      - $SNAP/share/gtk2/Matcha-dark-sea
+      - $SNAP/share/gtk2/Matcha-sea
+      - $SNAP/share/gtk2/Greybird
+      - $SNAP/share/gtk2/Greybird-dark
+      - $SNAP/share/gtk2/Materia-compact
+      - $SNAP/share/gtk2/Materia-dark-compact
+  gtk-3-themes:
+    interface: content
+    source:
+      read:
+      - $SNAP/share/themes/Adwaita
+      - $SNAP/share/themes/Adwaita-dark
+      - $SNAP/share/themes/HighContrast
+      - $SNAP/share/themes/Ambiance
+      - $SNAP/share/themes/Radiance
+      - $SNAP/share/themes/Arc
+      - $SNAP/share/themes/Arc-Dark
+      - $SNAP/share/themes/Arc-Darker
+      - $SNAP/share/themes/Breeze
+      - $SNAP/share/themes/Breeze-Dark
+      - $SNAP/share/themes/Yaru-light
+      - $SNAP/share/themes/Yaru
+      - $SNAP/share/themes/Yaru-bark
+      - $SNAP/share/themes/Yaru-blue
+      - $SNAP/share/themes/Yaru-magenta
+      - $SNAP/share/themes/Yaru-olive
+      - $SNAP/share/themes/Yaru-prussiangreen
+      - $SNAP/share/themes/Yaru-purple
+      - $SNAP/share/themes/Yaru-red
+      - $SNAP/share/themes/Yaru-sage
+      - $SNAP/share/themes/Yaru-viridian
+      - $SNAP/share/themes/Yaru-dark
+      - $SNAP/share/themes/Yaru-bark-dark
+      - $SNAP/share/themes/Yaru-blue-dark
+      - $SNAP/share/themes/Yaru-magenta-dark
+      - $SNAP/share/themes/Yaru-olive-dark
+      - $SNAP/share/themes/Yaru-prussiangreen-dark
+      - $SNAP/share/themes/Yaru-purple-dark
+      - $SNAP/share/themes/Yaru-red-dark
+      - $SNAP/share/themes/Yaru-sage-dark
+      - $SNAP/share/themes/Yaru-viridian-dark
+      - $SNAP/share/themes/elementary
+      - $SNAP/share/themes/Ambiant-MATE
+      - $SNAP/share/themes/Ambiant-MATE-Dark
+      - $SNAP/share/themes/Radiant-MATE
+      - $SNAP/share/themes/Yaru-MATE-light
+      - $SNAP/share/themes/Yaru-MATE-dark
+      - $SNAP/share/themes/Yaru-mate
+      - $SNAP/share/themes/Yaru-mate-dark
+      - $SNAP/share/themes/Matcha-aliz
+      - $SNAP/share/themes/Matcha-azul
+      - $SNAP/share/themes/Matcha-dark-aliz
+      - $SNAP/share/themes/Matcha-dark-azul
+      - $SNAP/share/themes/Matcha-dark-sea
+      - $SNAP/share/themes/Matcha-sea
+      - $SNAP/share/themes/Greybird
+      - $SNAP/share/themes/Greybird-dark
+      - $SNAP/share/themes/Materia
+      - $SNAP/share/themes/Materia-compact
+      - $SNAP/share/themes/Materia-dark
+      - $SNAP/share/themes/Materia-dark-compact
+      - $SNAP/share/themes/Materia-light
+      - $SNAP/share/themes/Materia-light-compact
+  icon-themes:
+    interface: content
+    source:
+      read:
+      - $SNAP/share/icons/default
+      - $SNAP/share/icons/Adwaita
+      - $SNAP/share/icons/hicolor
+      - $SNAP/share/icons/HighContrast
+      - $SNAP/share/icons/Humanity
+      - $SNAP/share/icons/Humanity-Dark
+      - $SNAP/share/icons/ubuntu-mono-dark
+      - $SNAP/share/icons/ubuntu-mono-light
+      - $SNAP/share/icons/DMZ-Black
+      - $SNAP/share/icons/DMZ-White
+      - $SNAP/share/icons/Yaru
+      - $SNAP/share/icons/Yaru-bark
+      - $SNAP/share/icons/Yaru-blue
+      - $SNAP/share/icons/Yaru-magenta
+      - $SNAP/share/icons/Yaru-olive
+      - $SNAP/share/icons/Yaru-prussiangreen
+      - $SNAP/share/icons/Yaru-purple
+      - $SNAP/share/icons/Yaru-red
+      - $SNAP/share/icons/Yaru-sage
+      - $SNAP/share/icons/Yaru-viridian
+      - $SNAP/share/icons/Yaru-dark
+      - $SNAP/share/icons/Yaru-bark-dark
+      - $SNAP/share/icons/Yaru-blue-dark
+      - $SNAP/share/icons/Yaru-magenta-dark
+      - $SNAP/share/icons/Yaru-olive-dark
+      - $SNAP/share/icons/Yaru-prussiangreen-dark
+      - $SNAP/share/icons/Yaru-purple-dark
+      - $SNAP/share/icons/Yaru-red-dark
+      - $SNAP/share/icons/Yaru-sage-dark
+      - $SNAP/share/icons/Yaru-viridian-dark
+      - $SNAP/share/icons/elementary
+      - $SNAP/share/icons/Ambiant-MATE
+      - $SNAP/share/icons/Radiant-MATE
+      - $SNAP/share/icons/Yaru-MATE-light
+      - $SNAP/share/icons/Yaru-MATE-dark
+      - $SNAP/share/icons/Yaru-mate
+      - $SNAP/share/icons/Yaru-mate-dark
+      - $SNAP/share/icons/Papirus-Adapta-Maia
+      - $SNAP/share/icons/Papirus-Adapta-Nokto-Maia
+      - $SNAP/share/icons/Papirus-Dark-Maia
+      - $SNAP/share/icons/Papirus-Light-Maia
+      - $SNAP/share/icons/Papirus-Maia
+      - $SNAP/share/icons/breeze_cursors
+      - $SNAP/share/icons/Breeze_Snow
+      - $SNAP/share/icons/elementary-xfce
+      - $SNAP/share/icons/elementary-xfce-dark
+      - $SNAP/share/icons/elementary-xfce-darker
+      - $SNAP/share/icons/elementary-xfce-darkest
+      - $SNAP/share/icons/handhelds
+      - $SNAP/share/icons/redglass
+      - $SNAP/share/icons/whiteglass
+  sound-themes:
+    interface: content
+    source:
+      read:
+      - $SNAP/share/sounds/Yaru
+      - $SNAP/share/sounds/freedesktop

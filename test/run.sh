@@ -970,6 +970,87 @@ wide=$(awk 'length($0) > 80' <<< "$out" | wc -l)
 if (( wide == 0 )); then ok "units/width-80"; else fail "units/width-80 ($wide wide lines)"; fi
 rm -rf "$uf" "$uvar"
 
+# ── snaps + flatpaks (lib/packages.sh) ────────────────────────────────────────
+hdr "snaps + flatpaks"
+# Fixtures are real `snap list`, meta/snap.yaml and `flatpak list` output
+# captured on an Ubuntu 24.04 workstation (2026-12-11).
+sd="$here/test/snapdata"
+got=$( source "$here/lib/render.sh"; source "$here/lib/packages.sh"
+       GDAY_FIXTURE_DIR="$sd" packages::snap_query | tr '\n' ' ' )
+# Kept: apps nobody depends on (mesa-2404: known residue, see the plan).
+# Dropped: core24 (base), snapd (snapd), gtk-common-themes + gnome-42-2204 +
+# cups (default-provider of another snap; cups has apps, so only that rule
+# drops it), gnome-46-2404 (no apps, depended on by no installed snap).
+if [[ $got == 'bitwarden docker mesa-2404 proton-mail ' ]]; then
+  ok "packages/snap-filter-rules"
+else
+  fail "packages/snap-filter-rules (got '$got')"
+fi
+pf=$(mktemp -d)
+{ printf 'Application ID\n'; cat "$sd/flatpak-list"; } > "$pf/flatpak-list"
+got=$( source "$here/lib/render.sh"; source "$here/lib/packages.sh"
+       GDAY_FIXTURE_DIR="$pf" packages::flatpak_query | wc -l )
+if (( got == $(wc -l < "$sd/flatpak-list") )); then
+  ok "packages/flatpak-ids-only"
+else
+  fail "packages/flatpak-ids-only (got $got)"
+fi
+# Build: lists written 0644; nothing found ⇒ the stale file is removed.
+pv=$(mktemp -d)
+( source "$here/lib/render.sh"; source "$here/lib/packages.sh"
+  GDAY_VAR="$pv" GDAY_FIXTURE_DIR="$sd" gday::snaps_build
+  GDAY_VAR="$pv" GDAY_FIXTURE_DIR="$sd" gday::flatpaks_build )
+if [[ $(wc -l < "$pv/snaps.txt") -eq 4 && $(stat -c '%a' "$pv/snaps.txt") == 644 \
+      && -s $pv/flatpaks.txt ]]; then
+  ok "packages/lists-built"
+else
+  fail "packages/lists-built"
+fi
+: > "$pf/snap-list"
+( source "$here/lib/render.sh"; source "$here/lib/packages.sh"
+  GDAY_VAR="$pv" GDAY_FIXTURE_DIR="$pf" gday::snaps_build )
+if [[ ! -e $pv/snaps.txt && -e $pv/flatpaks.txt ]]; then
+  ok "packages/empty-source-removes-stale-list"
+else
+  fail "packages/empty-source-removes-stale-list"
+fi
+# Display: one row, counts per source, a pointer to just the non-empty lists.
+psec() { GDAY_VAR="$pv" GDAY_FIXTURE_DIR="$pf" "$gday" --section packages 2>/dev/null || true; }
+printf 'vim\ngit\n' > "$pv/pkgs.txt"; rm -f "$pv/snaps.txt" "$pv/flatpaks.txt"
+out=$(psec)
+if grep -qF 'Count        2 packages manually installed' <<< "$out" \
+   && grep -qF "→ cat $pv/pkgs.txt" <<< "$out"; then
+  ok "packages/no-extras-unchanged"
+else
+  fail "packages/no-extras-unchanged"
+fi
+printf 'bitwarden\n' > "$pv/snaps.txt"
+out=$(psec)
+if grep -qF 'Count        2 packages · 1 snap' <<< "$out" \
+   && grep -qF "→ cat $pv/{pkgs,snaps}.txt" <<< "$out"; then
+  ok "packages/two-sources"
+else
+  fail "packages/two-sources"; printf '%s\n' "$out" | sed 's/^/      /'
+fi
+printf 'org.a.B\norg.c.D\n' > "$pv/flatpaks.txt"
+out=$(psec)
+if grep -qF 'Count        2 packages · 1 snap · 2 flatpaks' <<< "$out" \
+   && grep -qF "→ cat $pv/{pkgs,snaps,flatpaks}.txt" <<< "$out" \
+   && (( $(awk 'length($0) > 80' <<< "$out" | wc -l) == 0 )); then
+  ok "packages/three-sources-width-80"
+else
+  fail "packages/three-sources-width-80"
+fi
+rm -f "$pv/pkgs.txt"
+out=$(psec)
+if grep -qF 'Count        1 snap · 2 flatpaks' <<< "$out" \
+   && grep -qF "→ cat $pv/{snaps,flatpaks}.txt" <<< "$out"; then
+  ok "packages/no-pm-list"
+else
+  fail "packages/no-pm-list"
+fi
+rm -rf "$pf" "$pv"
+
 # ── status.d example: 40-pkg-versions ─────────────────────────────────────────
 # The plugin is standalone (not sourced into gday), so it is tested directly:
 # a copy with its lists filled in, PM stubs that print a fixture regardless of

@@ -1,0 +1,67 @@
+base: core22
+grade: stable
+confinement: strict
+plugs:
+  gnome-3-28-1804:
+    interface: content
+    target: $SNAP/gnome-platform
+    default-provider: gnome-3-28-1804
+  gtk-3-themes:
+    interface: content
+    target: $SNAP/data-dir/themes
+    default-provider: gtk-common-themes
+  icon-themes:
+    interface: content
+    target: $SNAP/data-dir/icons
+    default-provider: gtk-common-themes
+  sound-themes:
+    interface: content
+    target: $SNAP/data-dir/sounds
+    default-provider: gtk-common-themes
+  polkit:
+    action-prefix: com.bitwarden.Bitwarden
+  dot-native-messaging:
+    interface: personal-files
+    read: []
+    write:
+      - $HOME/.config/chromium/NativeMessagingHosts
+      - $HOME/.config/microsoft-edge/NativeMessagingHosts
+      - $HOME/.config/google-chrome/NativeMessagingHosts
+      - $HOME/.mozilla/native-messaging-hosts
+name: bitwarden
+version: 2026.11.0
+title: Bitwarden
+summary: Bitwarden is a secure and free password manager for all of your devices.
+description: |-
+  Password Manager
+  **Installation**
+  Bitwarden requires access to the `password-manager-service`. Please enable it through permissions or by running `sudo snap connect bitwarden:password-manager-service` after installation. See https://btwrdn.com/install-snap for details.
+architectures:
+  - amd64
+apps:
+  bitwarden:
+    command: command.sh
+    plugs:
+      - desktop
+      - desktop-legacy
+      - home
+      - x11
+      - wayland
+      - unity7
+      - browser-support
+      - network
+      - gsettings
+      - audio-playback
+      - pulseaudio
+      - opengl
+      - network-bind
+      - password-manager-service
+      - polkit
+      - dot-native-messaging
+      - u2f-devices
+      - hardware-observe
+    autostart: bitwarden.desktop
+    environment:
+      PATH: $SNAP/usr/sbin:$SNAP/usr/bin:$SNAP/sbin:$SNAP/bin:$PATH
+      SNAP_DESKTOP_RUNTIME: $SNAP/gnome-platform
+      LD_LIBRARY_PATH: $SNAP_LIBRARY_PATH:$SNAP/lib:$SNAP/usr/lib:$SNAP/lib/x86_64-linux-gnu:$SNAP/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH:$SNAP/lib:$SNAP/usr/lib:$SNAP/lib/x86_64-linux-gnu:$SNAP/usr/lib/x86_64-linux-gnu

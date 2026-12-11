@@ -1,0 +1,82 @@
+name: proton-mail
+version: 1.16.1
+summary: Proton Mail Desktop Application
+description: |
+  Proton Mail desktop application built with Electron.
+  Secure email client from ProtonMail.
+architectures:
+- amd64
+base: core22
+assumes:
+- command-chain
+- snapd2.43
+- snapd2.55
+apps:
+  proton-mail:
+    command: bin/launcher
+    common-id: me.proton.Mail
+    plugs:
+    - desktop
+    - desktop-legacy
+    - gsettings
+    - opengl
+    - wayland
+    - x11
+    - unity7
+    - browser-support
+    - home
+    - removable-media
+    - hardware-observe
+    - u2f-devices
+    - network
+    - cups
+    environment:
+      TMPDIR: $XDG_RUNTIME_DIR
+    command-chain:
+    - snap/command-chain/desktop-launch
+confinement: strict
+grade: stable
+environment:
+  SNAP_DESKTOP_RUNTIME: $SNAP/gnome-platform
+  GTK_USE_PORTAL: '1'
+  LD_LIBRARY_PATH: ${SNAP_LIBRARY_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}:$SNAP/usr/lib
+  PATH: $SNAP/usr/sbin:$SNAP/usr/bin:$SNAP/sbin:$SNAP/bin:$PATH
+plugs:
+  foo-install-cups:
+    content: foo
+    interface: content
+    target: $SNAP_DATA/foo
+    default-provider: cups
+  desktop:
+    mount-host-font-cache: false
+  gtk-3-themes:
+    interface: content
+    target: $SNAP/data-dir/themes
+    default-provider: gtk-common-themes
+  icon-themes:
+    interface: content
+    target: $SNAP/data-dir/icons
+    default-provider: gtk-common-themes
+  sound-themes:
+    interface: content
+    target: $SNAP/data-dir/sounds
+    default-provider: gtk-common-themes
+  gnome-42-2204:
+    interface: content
+    target: $SNAP/gnome-platform
+    default-provider: gnome-42-2204
+hooks:
+  configure:
+    command-chain:
+    - snap/command-chain/hooks-configure-fonts
+    plugs:
+    - desktop
+layout:
+  /usr/lib/x86_64-linux-gnu/webkit2gtk-4.0:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkit2gtk-4.0
+  /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+  /usr/share/xml/iso-codes:
+    bind: $SNAP/gnome-platform/usr/share/xml/iso-codes
+  /usr/share/libdrm:
+    bind: $SNAP/gnome-platform/usr/share/libdrm

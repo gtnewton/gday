@@ -118,7 +118,7 @@ emergent property of scattered guards.
 
 | Tier | Unit | Cadence | Produces | Root |
 |---|---|---|---|---|
-| Static | `gday-static.service` | boot + daily | banner, hardware, serials, SMART, full package list + `pkgs.txt` | yes (degrades) |
+| Static | `gday-static.service` | boot + daily | banner, hardware, serials, SMART, full package list + `pkgs.txt`, `snaps.txt`, `flatpaks.txt` | yes (degrades) |
 | Updates | `gday-updates.service` | hourly | pending-update count, reboot-required flag | yes (degrades) |
 | Assemble | `gday-refresh.service` | every 5 min | reads caches + live disk/uptime/load/failed-units + runs `status.d` → writes `/etc/motd` (brief or full, §9) + `report.txt` (full) | yes |
 
@@ -157,7 +157,8 @@ expired after `GDAY_UNITS_HISTORY_DAYS`, and written only by `--write-motd`.
 /etc/gday/status.d/               # user plugins (executable, run as root)
 /etc/gday/banner.txt              # optional: GDAY_BANNER_FILE override art
 /var/lib/gday/                    # caches: banner.txt hardware.txt packages.txt
-                                  #         pkgs.txt updates.txt smart.txt
+                                  #         pkgs.txt snaps.txt flatpaks.txt
+                                  #         updates.txt smart.txt
                                   # report.txt: full report, refresh tier
                                   #         (what `gday --full` prints)
                                   # failed-units.state: failure history,
@@ -483,9 +484,25 @@ a `→ cat <pkgs.txt path>` pointer — **not** the package names themselves.
 Earlier versions inlined the first N alphabetically, but on any real machine
 (hundreds of packages) that wrapped across several lines, which is exactly
 the "long enough to scroll" case the §9 length budget exists to catch; a
-count + pointer is one line regardless of list size. PM-only —
-snap/flatpak/pipx/cargo/npm are out of scope for v1. Queries are exact
-(correctness):
+count + pointer is one line regardless of list size. pipx/cargo/npm are out
+of scope; snaps and flatpaks (2026-12-11, plan:
+`planning/snap-flatpak-packages.md`) get their own lists, `snaps.txt` and
+`flatpaks.txt`, each its own `gday::_emit` build step, **removed** when
+empty or the tool is absent (no stale count). They join the same row
+(`355 packages · 12 snaps · 16 flatpaks`, pointer
+`→ cat <var>/{pkgs,snaps,flatpaks}.txt` naming only non-empty lists);
+without them the row is unchanged.
+- **Snaps:** names from `snap list`; snapd has no "installed by user" flag,
+  so strip by each snap's `meta/snap.yaml` (file reads, no REST/JSON, no
+  name list): `type:` base/core/os/snapd/gadget/kernel; named as a
+  `default-provider:` by another installed snap; no top-level `apps:` key.
+  Runtimes pulled in implicitly via an interface (e.g. `mesa-2404`) still
+  count — accepted, the total is a summary, not an audit.
+- **Flatpak:** `flatpak list --app --system --columns=application`, system
+  installation only — per-user installs live in users' homes and the list
+  is world-readable.
+
+Package-manager queries are exact (correctness):
 
 | PM | Explicit query | Baseline strip |
 |---|---|---|
@@ -680,8 +697,8 @@ and a degradation test with optional commands forced absent.
   2026-11-18: core, as a `Logged in` row (names, not a count) in OS and in
   brief's identity rows — see §11 OS.
 - Merge snap/flatpak/pipx/cargo when detected, or strictly PM-only for v1?
-  Decided 2026-12-11: **snap and flatpak yes** (not yet built); pipx/cargo
-  not now.
+  Decided 2026-12-11: **snap and flatpak yes** (built 2026-12-11, §11
+  Packages); pipx/cargo not now.
 - IPv6 for the Network section — out of scope for v1; revisit if a real
   machine needs it. Confirmed 2026-12-11: stays open, not now.
 

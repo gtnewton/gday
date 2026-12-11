@@ -1,0 +1,11 @@
+Name                    Version                         Rev    Tracking       Publisher            Notes
+bitwarden               2026.11.0                       181    latest/stable  bitwarden**          -
+core24                  20261022                        2307   latest/stable  canonical**          base
+cups                    2.4.20-1                        1277   latest/stable  openprinting**       -
+docker                  29.10.0                         3681   latest/stable  canonical**          -
+gnome-42-2204           0+git.4982e7b-sdk0+git.69b626a  263    latest/stable  canonical**          -
+gnome-46-2404           0+git.b31ceab-sdk0+git.ef6f7e9  184    latest/stable  canonical**          -
+gtk-common-themes       0.1-81-g442e511                 1535   latest/stable  canonical**          -
+mesa-2404               25.2.8-snap288                  1839   latest/stable  canonical**          -
+proton-mail             1.16.1                          43     latest/stable  proton-ag**          -
+snapd                   2.78                            28332  latest/stable  canonical**          snapd

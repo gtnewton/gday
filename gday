@@ -108,6 +108,8 @@ gday::build_static() {
   gday::_emit gday::detect
   gday::_emit mkdir -p "$GDAY_VAR"
   gday::_emit gday::packages_build              # writes pkgs.txt (full list)
+  gday::_emit gday::snaps_build                 # writes/removes snaps.txt
+  gday::_emit gday::flatpaks_build              # writes/removes flatpaks.txt
   gday::_emit hw::smart_build                   # writes smart.txt (root-only; degrades silently)
   gday::_emit gday::_write_cache banner   gday::banner_section
   gday::_emit gday::_write_cache hardware gday::hardware_section
