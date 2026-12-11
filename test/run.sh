@@ -264,7 +264,7 @@ else
   printf '    output: %s\n' "$out_net_deg"
 fi
 
-# ── Banner override: GDAY_BANNER_FILE (§4.1 of the development guide) ────────
+# ── Banner override: GDAY_BANNER_FILE (CLAUDE.md §11 Banner) ──────────────────
 hdr "banner override (GDAY_BANNER_FILE)"
 banner_var=$(mktemp -d)
 
@@ -335,7 +335,7 @@ fi
 rm -f "$banner_long"
 rm -rf "$banner_var"
 
-# ── Alerts (Phase 1.5, planning/alerts-section.md §4.6) ──────────────────────
+# ── Alerts (CLAUDE.md §11 Alerts) ─────────────────────────────────────────────
 hdr "alerts"
 
 alerts_empty_fixtures=$(mktemp -d)   # empty GDAY_FIXTURE_DIR: sandboxes the
@@ -452,7 +452,7 @@ fi
 rm -rf "$a5"
 
 # 6. Group-writable file, producer DECLARED ⇒ "report file unusable" line,
-# records suppressed, reason on stderr — never in the banner (§4.3's split;
+# records suppressed, reason on stderr — never in the banner (§11 Alerts;
 # a test that only covers case 5 would let the regression back in).
 a6=$(mktemp -d); chmod 755 "$a6"
 printf '# gday-alerts v1\n@ source=nightly-check\n@ generated=%s\nFAIL\tx\ty\n' "$now_iso" \
@@ -632,7 +632,7 @@ if command -v figlet >/dev/null 2>&1; then
 fi
 rm -rf "$bv"
 
-# ── Brief mode (planning/brief-mode-and-package-versions.md §1) ──────────────
+# ── Brief mode (CLAUDE.md §9) ─────────────────────────────────────────────────
 hdr "brief mode"
 unset GDAY_MOTD_STYLE
 fx="$here/test/fixtures"

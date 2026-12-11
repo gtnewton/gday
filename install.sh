@@ -110,7 +110,7 @@ mkdir -p "$GDAY_VAR"
 chown root:root "$GDAY_VAR"
 chmod 0755 "$GDAY_VAR"
 
-# ── Alerts drop-in directory (planning/alerts-section.md §4.1) ───────────────
+# ── Alerts drop-in directory (CLAUDE.md §8, §11 Alerts) ──────────────────────
 # Producer-written, not gday-written — created here (explicit ownership/mode,
 # not umask-dependent, §17/§20) so a producer can drop a file in with correct
 # permissions from the first run, without reimplementing this itself.

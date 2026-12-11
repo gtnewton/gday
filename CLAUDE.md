@@ -376,8 +376,8 @@ Core glyph-flagged lines:
 - **Reboot required** — Debian `/run/reboot-required`; Fedora
   `dnf needs-restarting -r` (exit 1); generic fallback: running kernel ≠ newest
   installed.
-- **Services** — failed units triaged (`lib/units.sh`, 2026-12-11; plan:
-  `planning/failed-unit-triage.md`). `systemctl --failed --no-legend` for
+- **Services** — failed units triaged (`lib/units.sh`, 2026-12-11).
+  `systemctl --failed --no-legend` for
   names, then one `systemctl show -p …` for all of them. Severity, first
   match wins: `GDAY_UNITS_IGNORE` ⇒ ignore; `GDAY_UNITS_CRITICAL` ⇒ ❌;
   no metadata ⇒ ⚠️; not-found/masked or `Result=dependency` ⇒ info;
@@ -485,8 +485,7 @@ Earlier versions inlined the first N alphabetically, but on any real machine
 (hundreds of packages) that wrapped across several lines, which is exactly
 the "long enough to scroll" case the §9 length budget exists to catch; a
 count + pointer is one line regardless of list size. pipx/cargo/npm are out
-of scope; snaps and flatpaks (2026-12-11, plan:
-`planning/snap-flatpak-packages.md`) get their own lists, `snaps.txt` and
+of scope; snaps and flatpaks (2026-12-11) get their own lists, `snaps.txt` and
 `flatpaks.txt`, each its own `gday::_emit` build step, **removed** when
 empty or the tool is absent (no stale count). They join the same row
 (`355 packages · 12 snaps · 16 flatpaks`, pointer

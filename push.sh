@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # push.sh — copy this working tree to a remote machine over sftp, ready for
 # `sudo ./install.sh` there. Copies what git would ship: tracked files plus
-# untracked ones not gitignored (so uncommitted work goes too; planning/,
-# STATE.md and other ignored files never do).
+# untracked ones not gitignored (so uncommitted work goes too; ignored files
+# never do).
 #
 # Usage:
 #   ./push.sh [--dry-run] [user@]host:path

@@ -3,7 +3,7 @@
 # tier: rendered once into banner.txt. Default art is the hostname in the
 # ANSI Shadow FIGfont (the old upyeros banner look), drawn by a built-in
 # renderer from lib/fonts/ansi-shadow.flf — figlet is not needed for it.
-# figlet/toilet stay refresh-time optional (§2.6), used only when
+# figlet/toilet stay refresh-time optional (§2, decision 6), used only when
 # GDAY_FIGLET_FONT is set or the name is too wide. Never fails the assembly.
 #
 # GDAY_BANNER_FILE/GDAY_BANNER_SUBTITLE are read at static-refresh time, same
@@ -14,8 +14,7 @@
 [[ -n ${GDAY_BANNER_SH:-} ]] && return 0
 GDAY_BANNER_SH=1
 
-# Ceiling on override-banner line count (§4.1 of
-# planning/gday-development-guide.md) — protects the §9 80-column/total-length
+# Ceiling on override-banner line count (CLAUDE.md §11 Banner) — protects the §9 80-column/total-length
 # invariants against an oversized GDAY_BANNER_FILE.
 readonly GDAY_BANNER_MAX_LINES=20
 

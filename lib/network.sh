@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # network.sh — NETWORK section (CLAUDE.md §11). Assemble tier, live: link
 # state and IP change without a reboot, and every probe here is a cheap file
-# read, so unlike hardware/packages this is never cached (§4.2 of
-# planning/gday-development-guide.md).
+# read, so unlike hardware/packages this is never cached.
 
 [[ -n ${GDAY_NETWORK_SH:-} ]] && return 0
 GDAY_NETWORK_SH=1

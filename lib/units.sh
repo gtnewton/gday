@@ -61,8 +61,8 @@ units::_match() {
 
 # units::classify <unit> <has_meta> <type> <load> <unitfilestate> <result>
 #                 <events> <boots>
-# Prints "<severity> <reason>". First match wins (planning/failed-unit-
-# triage.md). Severities: ignore, critical, investigate, info.
+# Prints "<severity> <reason>". First match wins (CLAUDE.md §11 Services).
+# Severities: ignore, critical, investigate, info.
 units::classify() {
   local unit=$1 meta=$2 type=$3 load=$4 ufs=$5 result=$6 events=$7 boots=$8
   if units::_match "${GDAY_UNITS_IGNORE:-}" "$unit"; then echo 'ignore ignored'; return 0; fi

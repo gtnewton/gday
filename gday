@@ -60,7 +60,7 @@ gday::_load_conf() {
   # GDAY_ALERTS_DIR is an externally supplied path (§17) and MUST be
   # validated before use: it must be absolute. Existence is checked at read
   # time by lib/alerts.sh — an absent directory is a normal, silent state
-  # (planning/alerts-section.md §4.6), not a config error.
+  # (CLAUDE.md §11 Alerts), not a config error.
   if [[ -n ${GDAY_ALERTS_DIR:-} && ${GDAY_ALERTS_DIR:0:1} != / ]]; then
     printf 'gday: warning: invalid GDAY_ALERTS_DIR=%q in %s (not absolute); using default\n' \
       "$GDAY_ALERTS_DIR" "$conf" >&2
@@ -74,7 +74,7 @@ for _lib in render detect hardware network banner os disk units status alerts pa
     # shellcheck source=/dev/null
     source "$GDAY_LIB/${_lib}.sh"
   else
-    # §4.4/§5: a single missing lib file must degrade, not kill the whole CLI
+    # §5: a single missing lib file must degrade, not kill the whole CLI
     # under set -e. Its section is simply unavailable for this run.
     printf 'gday: warning: missing lib %s.sh; its section will be unavailable\n' "$_lib" >&2
   fi

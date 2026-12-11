@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# alerts.sh — external health-check consumer (CLAUDE.md §11/§12,
-# planning/alerts-section.md). Assemble tier. Renders non-PASS rows from
+# alerts.sh — external health-check consumer (CLAUDE.md §11 Alerts, §12).
+# Assemble tier. Renders non-PASS rows from
 # `*.alerts` files dropped by producers gday does not itself run (a server's
 # nightly-job checker is the motivating case) into STATUS, between
 # status::disks and status::plugins.
@@ -17,7 +17,7 @@
 GDAY_ALERTS_SH=1
 
 # alerts::_dir — the resolved alerts directory, or "" if it doesn't exist.
-# An absent directory is a normal, silent state (§4.6) — most machines never
+# An absent directory is a normal, silent state (§15) — most machines never
 # run a producer — not a warning.
 alerts::_dir() {
   local d=${GDAY_ALERTS_DIR:-/var/lib/gday/alerts.d}
@@ -105,7 +105,7 @@ alerts::_generated_display() {
 
 # status::alerts — render STATUS's alerts rows. All FAIL rows before all
 # WARN rows; producers in filename order; records in file order within a
-# producer (§4.2). Three-way fresh/stale/never-reported distinction (§4.3)
+# producer. Three-way fresh/stale/never-reported distinction
 # is the part that matters: a producer that stopped running MUST NOT look
 # like a producer with nothing to report.
 status::alerts() {
@@ -134,7 +134,7 @@ status::alerts() {
     seen="${seen}${base} "
 
     if ! status::_plugin_safe "$f"; then
-      # §4.1/§4.3: silent for an undeclared producer — gday has no
+      # Silent for an undeclared producer — gday has no
       # expectation to disappoint. A declared producer's tampered/mis-chmod'd
       # file MUST NOT look like a healthy one, so it gets a line — with the
       # reason on stderr, never in the banner (one more free-text surface on
@@ -159,11 +159,11 @@ status::alerts() {
       local when
       when=$(alerts::_generated_display "$f" "$age")
       render::status "$GDAY_WARN" "${display}: no report since ${when}"
-      continue   # §4.3: expired records are suppressed, not shown
+      continue   # expired records are suppressed, not shown
     fi
 
     # Fresh file: collect this producer's valid records in file order,
-    # capped at max_rows (§4.4 — a runaway producer must not be able to push
+    # capped at max_rows (a runaway producer must not be able to push
     # the banner to 200 lines).
     local recs=() n=0 dropped=0 last_docref=''
     local sev label msg docref
@@ -196,7 +196,7 @@ status::alerts() {
     fi
   done
 
-  # Declared producers we never found a file for at all (§4.3).
+  # Declared producers we never found a file for at all.
   local want
   for want in ${GDAY_ALERTS_EXPECT:-}; do
     case $seen in *" $want "*) continue ;; esac
