@@ -674,13 +674,16 @@ and a degradation test with optional commands forced absent.
 
 ## 22. Open minor questions (decide in-build, non-blocking)
 
-- ANSI colour in addition to emoji, or emoji only? (Config-gated either way.)
+- ~~ANSI colour in addition to emoji, or emoji only?~~ Decided 2026-12-11:
+  emoji only. The glyphs already carry severity; no colour.
 - ~~Logged-in user count as a core STATUS line, or a plugin?~~ Decided
   2026-11-18: core, as a `Logged in` row (names, not a count) in OS and in
   brief's identity rows — see §11 OS.
 - Merge snap/flatpak/pipx/cargo when detected, or strictly PM-only for v1?
+  Decided 2026-12-11: **snap and flatpak yes** (not yet built); pipx/cargo
+  not now.
 - IPv6 for the Network section — out of scope for v1; revisit if a real
-  machine needs it.
+  machine needs it. Confirmed 2026-12-11: stays open, not now.
 
 ## Project state
 
