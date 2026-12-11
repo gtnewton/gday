@@ -817,6 +817,62 @@ else
 fi
 rm -rf "$bvar" "$sparse_b"
 
+# ── status.d example: 40-pkg-versions ─────────────────────────────────────────
+# The plugin is standalone (not sourced into gday), so it is tested directly:
+# a copy with its lists filled in, PM stubs that print a fixture regardless of
+# arguments — the plugin must do its own exact-name and ii-only filtering.
+pv=$(mktemp -d)
+pv_plugin="$pv/40-pkg-versions"
+sed -e 's/^PACKAGES=().*/PACKAGES=(site-oxygen site-conf fortune-mod site-desktop a-package-name-longer)/' \
+    -e 's/^REQUIRED=().*/REQUIRED=(site-auth site-conf)/' \
+    "$here/etc/status.d/40-pkg-versions.sh.example" > "$pv_plugin"
+mkdir -p "$pv/dpkg" "$pv/rpm" "$pv/none"
+printf '#!/bin/sh\ncat "%s"\nprintf "ii \\ta-package-name-longer\\t1.0\\n"\nexit 1\n' \
+  "$fx/dpkg-query-versions" > "$pv/dpkg/dpkg-query"
+printf '#!/bin/sh\ncat "%s"\nexit 1\n' "$fx/rpm-q-versions" > "$pv/rpm/rpm"
+chmod 0755 "$pv/dpkg/dpkg-query" "$pv/rpm/rpm"
+for d in dpkg rpm none; do ln -s "$(command -v tr)" "$pv/$d/tr"; ln -s "$(command -v cat)" "$pv/$d/cat"; done
+bash_bin=$(command -v bash)
+
+out=$(PATH="$pv/dpkg" "$bash_bin" "$pv_plugin" 2>/dev/null) || true
+expect=$(printf '%s\n' \
+  '       site-oxygen  27.0-2024121306-61~noble' \
+  '       site-conf    0.48~noble' \
+  '       a-package-name-longer' \
+  '                    1.0' \
+  '       ⚠️  site-auth not installed')
+if [[ $out == "$expect" ]]; then
+  ok "plugin/pkg-versions-dpkg (exact names, ii only, list order, required)"
+else
+  fail "plugin/pkg-versions-dpkg"; diff <(printf '%s\n' "$expect") <(printf '%s\n' "$out") | sed 's/^/      /'
+fi
+
+out=$(PATH="$pv/rpm" "$bash_bin" "$pv_plugin" 2>/dev/null) || true
+expect=$(printf '%s\n' \
+  '       site-oxygen  27.0-61.fc40' \
+  '       site-conf    0.48-1.fc40' \
+  '       ⚠️  site-auth not installed')
+if [[ $out == "$expect" ]]; then
+  ok "plugin/pkg-versions-rpm-fallback"
+else
+  fail "plugin/pkg-versions-rpm-fallback"; diff <(printf '%s\n' "$expect") <(printf '%s\n' "$out") | sed 's/^/      /'
+fi
+
+out=$(PATH="$pv/none" "$bash_bin" "$pv_plugin" 2>/dev/null); rc=$?
+if (( rc == 0 )) && [[ -z $out ]]; then
+  ok "plugin/pkg-versions-no-pm-silent"
+else
+  fail "plugin/pkg-versions-no-pm-silent"
+fi
+
+out=$(PATH="$pv/dpkg" "$bash_bin" "$here/etc/status.d/40-pkg-versions.sh.example" 2>/dev/null); rc=$?
+if (( rc == 0 )) && [[ -z $out ]]; then
+  ok "plugin/pkg-versions-inert-as-shipped"
+else
+  fail "plugin/pkg-versions-inert-as-shipped"
+fi
+rm -rf "$pv"
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"

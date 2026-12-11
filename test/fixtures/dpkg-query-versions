@@ -1,0 +1,6 @@
+rc 	fortune-mod	1:1.99.1-7.3build1
+ii 	site-conf	0.48~noble
+ii 	site-oxygen	27.0-2024121306-61~noble
+ii 	site-oxygen-license	0.6.16~noble
+ii 	site-sass	1.86.3-21~noble
+ii 	site-style	5.04~noble

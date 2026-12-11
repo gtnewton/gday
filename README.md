@@ -209,6 +209,9 @@ Example plugins (inert until activated) are installed to `/etc/gday/status.d/`:
 - `30-docker.sh.example` — running/stopped container counts, with a name +
   image + status line per container (capped, with a pointer to `docker ps -a`
   once there are more than fit inline)
+- `40-pkg-versions.sh.example` — installed version of each package in a list
+  you set (e.g. a site's in-house packages), one row each; packages in its
+  `REQUIRED` list print a ⚠️ line when absent. dpkg, with an rpm fallback
 
 To activate: copy to the same directory without `.example`, set the execute
 bit, and configure the variables at the top of the file.

@@ -490,7 +490,9 @@ Run by `gday-refresh` (inherit root), output appended to STATUS.
   problems as glyph lines; no other brief-awareness is needed.
 - Exit non-zero or print nothing ⇒ silently skipped (per §5).
 - MUST be fast: runs every refresh. A slow `docker ps` taxes every 5 min.
-- Ship inert `*.sh.example` plugins for restic/SnapRAID/Docker.
+- Ship inert `*.sh.example` plugins for restic/SnapRAID/Docker and
+  package versions (`40-pkg-versions`: a configured list, exact-name match,
+  installed-only; `REQUIRED` absentees ⇒ ⚠️).
 - A plugin file (and the `status.d` directory itself) MUST be owned by root or
   the invoking user, and MUST NOT be group/other-writable, or it is silently
   skipped — plugins execute with this process's privileges (root, under the

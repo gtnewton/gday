@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# 40-pkg-versions.sh.example — g'day status plugin: installed versions of a
+# chosen list of packages (e.g. a site's in-house packages), one row each.
+#
+# To activate: copy to /etc/gday/status.d/40-pkg-versions.sh, make
+# executable, and fill in PACKAGES and/or REQUIRED below.
+#
+# Output is appended to the STATUS section (§12). Rows are full-report-only;
+# a REQUIRED package that is not installed prints a ⚠️ line, which also
+# surfaces in the brief banner. One dpkg-query/rpm call per refresh.
+
+set -uo pipefail
+
+# Packages whose version to show when installed; absent ones are omitted.
+PACKAGES=()           # e.g. (site-conf site-desktop site-style)
+# Packages that should be installed: shown like PACKAGES, and a ⚠️ line
+# when absent.
+REQUIRED=()           # e.g. (site-auth)
+
+LABEL_W=12            # §9 label column
+
+row()  { printf '       %-*s %s\n' "$LABEL_W" "$1" "$2"; }
+cont() { printf '       %-*s %s\n' "$LABEL_W" '' "$1"; }
+warn() {
+  if [[ ${GDAY_EMOJI:-1} == 0 ]]; then
+    printf '       [!!]  %s\n' "$1"
+  else
+    printf '       ⚠️  %s\n' "$1"
+  fi
+}
+
+# _sanitize <text> — strip control bytes before they reach /etc/motd (§17).
+_sanitize() { printf '%s' "$1" | tr -d '\000-\037\177'; }
+
+# Query list: PACKAGES then REQUIRED, order kept, duplicates and names that
+# are not valid package names dropped (also keeps a leading '-' from ever
+# reaching dpkg-query/rpm as an option).
+names=()
+declare -A seen=() required=()
+for n in "${PACKAGES[@]}" "${REQUIRED[@]}"; do
+  [[ $n =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]*$ ]] || continue
+  if [[ -z ${seen[$n]:-} ]]; then seen[$n]=1; names+=("$n"); fi
+done
+for n in "${REQUIRED[@]}"; do required[$n]=1; done
+(( ${#names[@]} > 0 )) || exit 0
+
+# version[name] — installed version. Rows are matched by exact name against
+# the query list, so a prefix relative (site-foo vs site-foo-extra) can never
+# stand in for the package asked about.
+declare -A version=()
+if command -v dpkg-query >/dev/null 2>&1; then
+  # Status-Abbrev is 3 chars ("ii "): keep only installed, not rc
+  # (removed, config files left), which dpkg -l would also report.
+  # Exit status is 1 when any name is unknown; the rest still print.
+  while IFS=$'\t' read -r st name ver; do
+    [[ ${st%% *} == ii && -n ${seen[$name]:-} && -n $ver ]] || continue
+    version[$name]=$ver
+  done < <(dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\n' \
+             -- "${names[@]}" 2>/dev/null)
+elif command -v rpm >/dev/null 2>&1; then
+  # Not-installed names print "package X is not installed" with no tab, so
+  # the read leaves ver empty and the row is skipped. Several installed
+  # versions (rare outside kernels): the last listed wins. No '--': names
+  # are validated above, and rpm's option parser is not relied on to honour it.
+  while IFS=$'\t' read -r name ver; do
+    [[ -n ${seen[$name]:-} && -n $ver ]] || continue
+    version[$name]=$ver
+  done < <(rpm -q --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n' "${names[@]}" 2>/dev/null)
+else
+  exit 0
+fi
+
+missing=()
+for n in "${names[@]}"; do
+  if [[ -n ${version[$n]:-} ]]; then
+    v=$(_sanitize "${version[$n]}")
+    if (( ${#n} <= LABEL_W )); then
+      row "$n" "$v"
+    else
+      # Too long for the label column: name as its own row, version on a
+      # continuation line, so the value column stays aligned.
+      printf '       %s\n' "$n"
+      cont "$v"
+    fi
+  elif [[ -n ${required[$n]:-} ]]; then
+    missing+=("$n")
+  fi
+done
+for n in "${missing[@]}"; do
+  warn "$n not installed"
+done
