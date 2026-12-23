@@ -128,11 +128,11 @@ if [[ -d /etc/update-motd.d ]]; then
   touch "$ROLLBACK"
   for f in /etc/update-motd.d/*; do
     [[ -f $f && -x $f ]] || continue
-    # Skip if already recorded (idempotency).
-    grep -qF "motd.d:$f" "$ROLLBACK" 2>/dev/null && continue
+    # Executable means active, recorded or not: a package upgrade can restore
+    # the bit after we dropped it. Only the record must not be duplicated.
     say "neutralising $f (removing execute bit)"
     chmod -x "$f"
-    printf 'motd.d:%s\n' "$f" >> "$ROLLBACK"
+    grep -qxF "motd.d:$f" "$ROLLBACK" 2>/dev/null || printf 'motd.d:%s\n' "$f" >> "$ROLLBACK"
   done
 fi
 
@@ -151,10 +151,11 @@ if systemctl list-unit-files motd-news.timer --no-legend 2>/dev/null | grep -q .
   motd_news_active=0
   systemctl is-enabled --quiet motd-news.timer 2>/dev/null && motd_news_active=1
   systemctl is-active --quiet motd-news.timer 2>/dev/null && motd_news_active=1
-  if (( motd_news_active )) && ! grep -qF 'unit:motd-news.timer' "$ROLLBACK" 2>/dev/null; then
+  if (( motd_news_active )); then
     say "disabling motd-news.timer (Ubuntu's motd-news fetcher; redundant with gday, commonly fails without outbound internet)"
     systemctl disable --now motd-news.timer 2>/dev/null || true
-    printf 'unit:motd-news.timer\n' >> "$ROLLBACK"
+    grep -qxF 'unit:motd-news.timer' "$ROLLBACK" 2>/dev/null \
+      || printf 'unit:motd-news.timer\n' >> "$ROLLBACK"
   fi
 fi
 
