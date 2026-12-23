@@ -5,7 +5,7 @@ static `/etc/motd`; pam_motd displays it at every login (SSH and console) with
 no per-login work and no shell-specific hooks.
 
 By default the login banner is **brief**: who this machine is, plus only what
-needs attention (or `✅ All clear`):
+needs attention (or `✅ All clear · nothing on this machine needs attention`):
 
 ```
 ================================================================================

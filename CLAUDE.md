@@ -217,7 +217,7 @@ static file), so the switch is config plus an on-demand command.
   `<addr> (<iface>)`, `MAC`, `Uptime`, `Logged in`, `Auto-update` — same
   labels/helpers as the full sections, each omitted if its probe fails); a
   blank line; then
-  only lines needing attention; `✅ All clear` if there are none; footer
+  only lines needing attention; `✅ All clear · nothing on this machine needs attention` if there are none; footer
   gains `· gday --full for details`. SHOULD stay ≤ ~20 lines.
 - **Attention lines:** mounts at or over `GDAY_BRIEF_DISK_PCT` (default 85),
   then STATUS filtered by one rule (`gday::_brief_status_filter`): keep

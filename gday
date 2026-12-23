@@ -248,7 +248,7 @@ gday::_render_brief() {
   if [[ -n $attn ]]; then
     printf '%s' "$attn"
   else
-    render::status "$GDAY_OK" 'All clear'
+    render::status "$GDAY_OK" 'All clear · nothing on this machine needs attention'
   fi
   printf '\n'
   gday::footer 'gday --full for details'
