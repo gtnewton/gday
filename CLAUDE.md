@@ -450,8 +450,8 @@ running MUST NOT look like a producer with nothing to report:
 | Fresh file, zero records | nothing (producer ran, all clear) |
 | Fresh file, N records | the N rows |
 | File older than `expires` | `⚠️ <source>: no report since <date>` — records **not** shown |
-| Declared producer, no file at all | `⚠️ <source>: no report file` |
-| Declared producer, file rejected (ownership/mode — see below) or unreadable | `⚠️ <source>: report file unusable` — records **not** shown |
+| Declared producer, no file at all (or no `alerts.d`) | `⚠️ <source>: no report file` |
+| Declared producer, file or `alerts.d` itself rejected (ownership/mode — see below) or file unreadable | `⚠️ <source>: report file unusable` — records **not** shown |
 
 "Declared" means named in `GDAY_ALERTS_EXPECT` (space-separated source
 names; empty default ⇒ no expectations, no warnings) — matched against the
@@ -560,7 +560,8 @@ motd *path* — an environment override used by tests, not a style key.)
 - figlet/toilet absent ⇒ fallback banner.
 - No default route and no `GDAY_NET_IFACE` override ⇒ omit the whole NETWORK
   section, not a header with nothing under it.
-- Absent or empty `alerts.d` ⇒ silent (most machines never run a producer).
+- Absent or empty `alerts.d` ⇒ silent (most machines never run a producer),
+  unless `GDAY_ALERTS_EXPECT` declares one (§11 Alerts).
 - A failing `status.d` plugin never breaks assembly.
 
 ## 16. Shell coding standards

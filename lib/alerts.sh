@@ -16,12 +16,13 @@
 [[ -n ${GDAY_ALERTS_SH:-} ]] && return 0
 GDAY_ALERTS_SH=1
 
-# alerts::_dir — the resolved alerts directory, or "" if it doesn't exist.
-# An absent directory is a normal, silent state (§15) — most machines never
-# run a producer — not a warning.
-alerts::_dir() {
-  local d=${GDAY_ALERTS_DIR:-/var/lib/gday/alerts.d}
-  [[ -d $d ]] && printf '%s' "$d"
+# alerts::_warn_expected <message> — one ⚠️ line per declared producer. For
+# directory-level failures, where no individual file can be considered.
+alerts::_warn_expected() {
+  local want
+  for want in ${GDAY_ALERTS_EXPECT:-}; do
+    render::status "$GDAY_WARN" "${want}: $1"
+  done
 }
 
 # alerts::_is_expected <name> — true if <name> is in GDAY_ALERTS_EXPECT
@@ -109,10 +110,20 @@ alerts::_generated_display() {
 # is the part that matters: a producer that stopped running MUST NOT look
 # like a producer with nothing to report.
 status::alerts() {
-  local dir
-  dir=$(alerts::_dir)
-  [[ -n $dir ]] || return 0
-  status::_plugin_safe "$dir" || return 0
+  # An absent directory is a normal, silent state (§15) — most machines never
+  # run a producer — unless one is declared. Same split for a rejected one.
+  local dir=${GDAY_ALERTS_DIR:-/var/lib/gday/alerts.d}
+  if [[ ! -d $dir ]]; then
+    alerts::_warn_expected 'no report file'
+    return 0
+  fi
+  if ! status::_plugin_safe "$dir"; then
+    if [[ -n ${GDAY_ALERTS_EXPECT:-} ]]; then
+      alerts::_warn_expected 'report file unusable'
+      printf 'gday: warning: alerts directory rejected (ownership/permissions): %s\n' "$dir" >&2
+    fi
+    return 0
+  fi
 
   local max_rows=${GDAY_ALERTS_MAX_ROWS:-8}
   [[ $max_rows =~ ^[0-9]+$ ]] || max_rows=8
@@ -133,7 +144,7 @@ status::alerts() {
     base=$(basename -- "$f" .alerts)
     seen="${seen}${base} "
 
-    if ! status::_plugin_safe "$f"; then
+    if [[ ! -r $f ]] || ! status::_plugin_safe "$f"; then
       # Silent for an undeclared producer — gday has no
       # expectation to disappoint. A declared producer's tampered/mis-chmod'd
       # file MUST NOT look like a healthy one, so it gets a line — with the
@@ -141,7 +152,7 @@ status::alerts() {
       # a phishing target).
       if alerts::_is_expected "$base"; then
         render::status "$GDAY_WARN" "${base}: report file unusable"
-        printf 'gday: warning: alerts file rejected (ownership/permissions): %s\n' "$f" >&2
+        printf 'gday: warning: alerts file rejected (unreadable or ownership/permissions): %s\n' "$f" >&2
       fi
       continue
     fi

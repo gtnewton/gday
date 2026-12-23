@@ -528,6 +528,56 @@ else
   fail "alerts/absent-dir-exit-zero: exit=$gday_exit"
 fi
 
+# 10. A declared producer is never silent, whatever is wrong with the
+# directory: absent ⇒ "no report file"; group-writable ⇒ "unusable", records
+# suppressed, reason on stderr only.
+alerts_run "/nonexistent/gday-alerts-test-dir" GDAY_ALERTS_EXPECT='nightly-check other-check'
+if grep -qF 'nightly-check: no report file' <<< "$alerts_run_out" \
+   && grep -qF 'other-check: no report file' <<< "$alerts_run_out"; then
+  ok "alerts/absent-dir-declared-warns"
+else
+  fail "alerts/absent-dir-declared-warns"
+  printf '    output: %s\n' "$alerts_run_out"
+fi
+
+a10=$(mktemp -d)
+printf '# gday-alerts v1\n@ generated=%s\nFAIL\tshouldnotshow\ty\n' "$now_iso" \
+  > "$a10/nightly-check.alerts"
+chmod 644 "$a10/nightly-check.alerts"; chmod 775 "$a10"
+alerts_run "$a10" GDAY_ALERTS_EXPECT=nightly-check
+if grep -qF 'nightly-check: report file unusable' <<< "$alerts_run_out" \
+   && ! grep -qF 'shouldnotshow' <<< "$alerts_run_out" \
+   && ! grep -q 'mode\|owner\|permission' <<< "$alerts_run_out" \
+   && grep -qF 'directory rejected' <<< "$alerts_run_err"; then
+  ok "alerts/group-writable-dir-declared-unusable"
+else
+  fail "alerts/group-writable-dir-declared-unusable"
+  printf '    stdout: %s\n    stderr: %s\n' "$alerts_run_out" "$alerts_run_err"
+fi
+alerts_run "$a10"
+if ! grep -qF 'nightly-check' <<< "$alerts_run_out" \
+   && ! grep -qF 'shouldnotshow' <<< "$alerts_run_out" \
+   && ! grep -qF 'rejected' <<< "$alerts_run_err"; then
+  ok "alerts/group-writable-dir-undeclared-silent"
+else
+  fail "alerts/group-writable-dir-undeclared-silent"
+  printf '    stdout: %s\n    stderr: %s\n' "$alerts_run_out" "$alerts_run_err"
+fi
+
+# 11. Unreadable file, producer DECLARED ⇒ unusable line. Root reads anything,
+# so this can only be exercised unprivileged.
+if (( EUID != 0 )); then
+  chmod 755 "$a10"; chmod 000 "$a10/nightly-check.alerts"
+  alerts_run "$a10" GDAY_ALERTS_EXPECT=nightly-check
+  if grep -qF 'nightly-check: report file unusable' <<< "$alerts_run_out"; then
+    ok "alerts/unreadable-file-declared-unusable"
+  else
+    fail "alerts/unreadable-file-declared-unusable"
+    printf '    output: %s\n' "$alerts_run_out"
+  fi
+fi
+rm -rf "$a10"
+
 rm -rf "$alerts_empty_fixtures"
 
 # ── Degradation: sparse fixture set (many probe outputs absent) ───────────────
