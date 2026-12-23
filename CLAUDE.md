@@ -214,8 +214,9 @@ static file), so the switch is config plus an on-demand command.
 - **Full** is the §9 layout above, unchanged.
 - **Brief** is a second renderer (`gday::_render_brief`), not a mode threaded
   through the sections: banner art + subtitle; identity rows (`IPv4`
-  `<addr> (<iface>)`, `MAC`, `Uptime`, `Logged in` — same labels/helpers as
-  the full sections, each omitted if its probe fails); a blank line; then
+  `<addr> (<iface>)`, `MAC`, `Uptime`, `Logged in`, `Auto-update` — same
+  labels/helpers as the full sections, each omitted if its probe fails); a
+  blank line; then
   only lines needing attention; `✅ All clear` if there are none; footer
   gains `· gday --full for details`. SHOULD stay ≤ ~20 lines.
 - **Attention lines:** mounts at or over `GDAY_BRIEF_DISK_PCT` (default 85),
@@ -373,6 +374,20 @@ Core glyph-flagged lines:
   - pacman: `checkupdates` (pacman-contrib; temp db — safe). Absent ⇒ skip,
     never `-Sy`.
   - zypper: `zypper -q list-updates` count.
+- **Auto-update** (2026-12-23) — last `unattended-upgrades` run, only when
+  installed and `APT::Periodic::Unattended-Upgrade` is non-zero. A good run
+  is a plain row, `<YYYY-MM-DD HH:MM> · N packages upgraded`, which brief
+  lifts from the collected STATUS into its identity rows (the one routine
+  STATUS fact brief shows: silence there would look the same as never
+  running). ⚠️ when it failed, stopped part-way (no outcome after 2 h),
+  skipped packages over a conffile prompt, is overdue (interval + 1 day) or
+  never ran; overdue/never only once up ≥ 2 h, so the timer's `Persistent=`
+  catch-up gets its chance after boot. Always an absolute date, never
+  "today": the on-disk MOTD can predate the first refresh after boot. Read
+  from `unattended-upgrades.log` (then its last rotation); non-root falls
+  back to the stamp file's mtime, no count. Not failures: a block with no
+  outcome (`--download-only`), an empty plan (kernel clean-up only), and
+  "can not send mail".
 - **Reboot required** — Debian `/run/reboot-required`; Fedora
   `dnf needs-restarting -r` (exit 1); generic fallback: running kernel ≠ newest
   installed.
@@ -650,7 +665,9 @@ a deliberate no.
   cadence override (`GDAY_*_ONCALENDAR`/`INTERVAL`) removed from `gday.conf`
   MUST cause install.sh to remove the corresponding `.timer.d/cadence.conf`
   drop-in, not just skip creating a new one — otherwise a reverted config
-  value silently has no effect.
+  value silently has no effect. Likewise an `update-motd.d` script or
+  `motd-news.timer` that is active again after we disabled it (a package
+  upgrade can do that) MUST be disabled again on re-install, recorded or not.
 - **Rollback state recorded** (the Debian `update-motd.d` change; Ubuntu's
   `motd-news.timer` disable; the pre-existing `/etc/motd`, if any, backed up
   to `$GDAY_VAR/motd.orig` before first being overwritten) so uninstall

@@ -21,6 +21,40 @@ status::updates() {
   fi
 }
 
+# status::auto_update — the last unattended-upgrades run: a plain row when it
+# went fine (brief lifts it into its identity rows), a ⚠️ line when it
+# failed, stopped part-way, or hasn't happened. Absolute date, never "today":
+# the MOTD on disk can be from yesterday until the first refresh after boot.
+status::auto_update() {
+  local out state when count held text='' n
+  out=$(updates::auto)
+  [[ -n $out ]] || return 0
+  IFS='|' read -r state when count held <<< "$out"
+  case $state in
+    ok|running)
+      if [[ $count == 0 ]]; then text=' · nothing to upgrade'
+      elif [[ $count == 1 ]]; then text=' · 1 package upgraded'
+      elif [[ -n $count ]]; then text=" · ${count} packages upgraded"; fi
+      if [[ $state == running ]]; then text=' · in progress'; fi
+      render::row 'Auto-update' "${when}${text}" ;;
+    failed)     render::status "$GDAY_WARN" "Auto-update failed · ${when}" ;;
+    unfinished) render::status "$GDAY_WARN" "Auto-update did not finish · ${when}" ;;
+    stale)      render::status "$GDAY_WARN" "Auto-update has not run since ${when}" ;;
+    never)      render::status "$GDAY_WARN" 'Auto-update is enabled but has never run' ;;
+  esac
+  case $state in
+    failed|unfinished) render::cont '→ /var/log/unattended-upgrades/unattended-upgrades.log' ;;
+    stale|never)       render::cont '→ systemctl status apt-daily-upgrade.timer' ;;
+  esac
+  if [[ -n $held ]]; then
+    n=$(wc -w <<< "$held")
+    render::status "$GDAY_WARN" \
+      "Auto-update skipped ${n} package$( (( n == 1 )) || printf s) · config file conflict"
+    render::cont '→ sudo apt upgrade'
+    render::cont "$held"
+  fi
+}
+
 # status::reboot — from the cached reboot flag (updates.txt).
 status::reboot() {
   [[ -r $GDAY_VAR/updates.txt ]] || return 0
@@ -220,6 +254,7 @@ status::plugins() {
 gday::status_section() {
   render::header '📊' 'STATUS'
   status::updates
+  status::auto_update
   status::reboot
   status::services
   status::disks

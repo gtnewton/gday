@@ -1020,6 +1020,68 @@ wide=$(awk 'length($0) > 80' <<< "$out" | wc -l)
 if (( wide == 0 )); then ok "units/width-80"; else fail "units/width-80 ($wide wide lines)"; fi
 rm -rf "$uf" "$uvar"
 
+# ── unattended upgrades (lib/updates.sh) ─────────────────────────────────────
+hdr "unattended upgrades"
+af=$(mktemp -d); avar2=$(mktemp -d)
+cp "$here/test/fixtures/os-release" "$here/test/fixtures/hostname" "$af/"
+printf 'APT::Periodic::Unattended-Upgrade "1";\n' > "$af/apt-periodic"
+printf '40000.00 1.00\n' > "$af/uptime"
+anow=$(date -d '2026-12-23 12:00' +%s)
+uu_start() { printf '%s INFO Starting unattended upgrades script\n' "$1"; }
+uu_plan()  { printf '%s INFO Packages that will be upgraded: %s\n' "$1" "$2"; }
+uu_done()  { printf '%s INFO All upgrades installed\n' "$1"; }
+# auto_is <name> <pattern> [brief-pattern] — STATUS must match <pattern>;
+# brief must match [brief-pattern] (default: the same one).
+auto_is() {
+  local s b
+  s=$(GDAY_FIXTURE_DIR="$af" GDAY_VAR="$avar2" GDAY_NOW="$anow" "$gday" --section status 2>/dev/null) || true
+  b=$(GDAY_FIXTURE_DIR="$af" GDAY_VAR="$avar2" GDAY_NOW="$anow" "$gday" --brief 2>/dev/null) || true
+  if grep -qE -- "$2" <<< "$s" && grep -qE -- "${3:-$2}" <<< "$b"; then ok "auto-update/$1"
+  else fail "auto-update/$1"; printf '    status: %s\n    brief: %s\n' "$s" "$b"; fi
+}
+d='2026-12-23 07:00'
+# A download-only pass after the real run has no outcome and must not win.
+# Debug and multi-line noise are as the real log interleaves them.
+{ uu_start '2026-12-22 07:00:00,001'; uu_plan '2026-12-22 07:00:02,000' 'old'; uu_done '2026-12-22 07:00:09,000'
+  uu_start "$d:01,100"; printf 'jq\nlibjq1\n'; printf '%s:02,000 DEBUG All upgrades installed\n' "$d"
+  uu_plan "$d:02,500" 'jq libjq1 vim'; uu_done "$d:30,000"
+  uu_start '2026-12-23 07:02:00,000'; } > "$af/uu-log"
+auto_is ok-count-and-download-only-skipped '^       Auto-update  2026-12-23 07:00 · 3 packages upgraded$'
+if grep -qF 'All clear' <<< "$(GDAY_FIXTURE_DIR="$af" GDAY_VAR="$avar2" GDAY_NOW="$anow" "$gday" --brief 2>/dev/null)"; then
+  ok "auto-update/good-run-stays-all-clear"; else fail "auto-update/good-run-stays-all-clear"; fi
+
+{ uu_start "$d:00,000"; printf '%s:03,000 INFO No packages found that can be upgraded unattended and no pending auto-removals\n' "$d"
+  printf '%s:04,000 ERROR No /usr/bin/mail or /usr/sbin/sendmail, can not send mail. You probably want to install the mailx package.\n' "$d"; } > "$af/uu-log"
+auto_is nothing-to-do-and-mail-error-harmless '07:00 · nothing to upgrade$'
+# Kernel clean-up only: empty plan, never says "All upgrades installed".
+{ uu_start "$d:00,000"; uu_plan "$d:03,000" ''; } > "$af/uu-log"
+auto_is removals-only-is-ok '07:00 · nothing to upgrade$'
+{ uu_start "$d:00,000"; uu_plan "$d:03,000" 'a b'; printf '%s:05,000 ERROR Installing the upgrades failed!\n' "$d"; } > "$af/uu-log"
+auto_is failed '⚠️  Auto-update failed · 2026-12-23 07:00$'
+{ uu_start "$d:00,000"; uu_plan "$d:03,000" 'a b'; } > "$af/uu-log"
+auto_is unfinished '⚠️  Auto-update did not finish · 2026-12-23 07:00$'
+{ uu_start '2026-12-23 11:30:00,000'; uu_plan '2026-12-23 11:30:03,000' 'a b'; } > "$af/uu-log"
+auto_is in-progress '^       Auto-update  2026-12-23 11:30 · in progress$'
+{ uu_start "$d:00,000"; printf '%s:01,000 WARNING Package site-conf has conffile prompt and needs to be upgraded manually\n' "$d"
+  uu_plan "$d:03,000" 'a'; uu_done "$d:09,000"; } > "$af/uu-log"
+auto_is conffile-held '⚠️  Auto-update skipped 1 package · config file conflict$'
+auto_is conffile-held-names-full-only '^ {20}site-conf$' '07:00 · 1 package upgraded$'
+{ uu_start '2026-12-20 07:00:00,000'; uu_plan '2026-12-20 07:00:03,000' 'a'; uu_done '2026-12-20 07:00:09,000'; } > "$af/uu-log"
+auto_is stale '⚠️  Auto-update has not run since 2026-12-20 07:00$'
+# Just booted: the catch-up run hasn't had its chance yet.
+printf '600.00 1.00\n' > "$af/uptime"
+auto_is stale-but-just-booted '^       Auto-update  2026-12-20 07:00 · 1 package upgraded$'
+printf '40000.00 1.00\n' > "$af/uptime"
+# Log unreadable (not root): the stamp still gives the time, without a count.
+rm -f "$af/uu-log"; date -d "$d" +%s > "$af/uu-stamp"
+auto_is stamp-only '^       Auto-update  2026-12-23 07:00$'
+rm -f "$af/uu-stamp"
+auto_is never-run '⚠️  Auto-update is enabled but has never run$'
+printf 'APT::Periodic::Unattended-Upgrade "0";\n' > "$af/apt-periodic"
+if ! grep -q 'Auto-update' <<< "$(GDAY_FIXTURE_DIR="$af" GDAY_VAR="$avar2" GDAY_NOW="$anow" "$gday" --section status 2>/dev/null)"; then
+  ok "auto-update/disabled-silent"; else fail "auto-update/disabled-silent"; fi
+rm -rf "$af" "$avar2"
+
 # ── apt base-install strip (lib/packages.sh) ─────────────────────────────────
 hdr "apt base-install strip"
 # test/aptdata: a Debian server shaped like a real trixie install, where the

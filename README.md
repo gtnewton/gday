@@ -21,6 +21,7 @@ needs attention (or `✅ All clear`):
        MAC          02:11:22:33:44:55
        Uptime       10d 01:15
        Logged in    alice, greg
+       Auto-update  2026-06-28 07:00 · 3 packages upgraded
 
        ⚠️  netbootbuild: job not scheduled on this box
                     → RUNBOOK.md#netbootbuild
@@ -28,6 +29,10 @@ needs attention (or `✅ All clear`):
 ────────────────────────────────────────────────────────────────────────────────
 g’day v0.1.0 · generated 2026-06-28 08:30 · gday --full for details
 ```
+
+`Auto-update` appears where Debian/Ubuntu's `unattended-upgrades` is enabled.
+If the last run failed, didn't finish, skipped a package or is overdue, a ⚠️
+line says so.
 
 The **full report** — hardware, network, disks, OS, status, packages — is
 saved at every refresh; `gday --full` prints it. Set `GDAY_MOTD_STYLE=full`

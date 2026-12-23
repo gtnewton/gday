@@ -57,6 +57,118 @@ updates::reboot_required() {
   printf '0'
 }
 
+# --- unattended-upgrades (Debian/Ubuntu) -------------------------------------
+# Read live by the assemble tier: one small log scan and a stamp's mtime.
+
+# updates::_auto_limit — seconds after which a missing run is overdue: the
+# configured interval plus a day. Nothing when unattended upgrades are not
+# installed or not enabled.
+updates::_auto_limit() {
+  [[ -n ${GDAY_FIXTURE_DIR:-} ]] || command -v unattended-upgrade >/dev/null 2>&1 || return 0
+  local v
+  v=$(gday::probe apt-periodic apt-config dump APT::Periodic::Unattended-Upgrade)
+  v=${v#*\"}; v=${v%%\"*}
+  case $v in
+    ''|0) return 0 ;;
+    *[!0-9]*) printf '%d' $(( 2 * 86400 )) ;;        # "always", "12h", …
+    *) printf '%d' $(( (10#$v + 1) * 86400 )) ;;
+  esac
+}
+
+# updates::_auto_parse — the last real run in an unattended-upgrades log on
+# stdin, as "<state>|<YYYY-MM-DD HH:MM:SS>|<count>|<held package names>".
+# state: ok, failed, unfinished. Three things that look wrong but aren't:
+# a block with no outcome at all is a --download-only pass (skipped); a run
+# that only removes old kernels plans an empty list and never says "All
+# upgrades installed"; "can not send mail" is an ERROR about the report.
+updates::_auto_parse() {
+  awk '
+    function finish() {
+      if (ts == "") return
+      if (err)                    st = "failed"
+      else if (done)              st = "ok"
+      else if (planned && n == 0) st = "ok"
+      else if (planned)           st = "unfinished"
+      else return
+      last = st "|" ts "|" n "|" held
+    }
+    !/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] / || $3 == "DEBUG" { next }
+    /Starting unattended upgrades script/ {
+      finish(); ts = $1 " " substr($2, 1, 8); err = done = planned = n = 0; held = ""; next
+    }
+    /Packages that will be upgraded:/ {
+      planned = 1; s = $0; sub(/.*Packages that will be upgraded:/, "", s); n = split(s, a, " "); next
+    }
+    /All upgrades installed/ || /No packages found that can be upgraded/ { done = 1; next }
+    / has conffile prompt and needs to be upgraded manually/ {
+      s = $0; sub(/.*Package /, "", s); sub(/ has conffile.*/, "", s)
+      if (index(" " held " ", " " s " ") == 0) held = held (held == "" ? "" : " ") s
+      next
+    }
+    $3 == "ERROR" && !/send mail/ { err = 1 }
+    END { finish(); if (last != "") print last }
+  '
+}
+
+# updates::_auto_last — updates::_auto_parse over the real log (root-only
+# directory; nothing when unreadable), falling back to the rotated one so the
+# monthly rotation doesn't blank the row until the next run.
+updates::_auto_last() {
+  if [[ -n ${GDAY_FIXTURE_DIR:-} ]]; then
+    gday::probe uu-log cat | updates::_auto_parse
+    return 0
+  fi
+  local log=/var/log/unattended-upgrades/unattended-upgrades.log out=''
+  if [[ -r $log ]]; then out=$(updates::_auto_parse < "$log"); fi
+  if [[ -z $out && -r $log.1.gz ]]; then
+    out=$(gzip -dc "$log.1.gz" 2>/dev/null | updates::_auto_parse) || out=''
+  fi
+  printf '%s' "$out"
+}
+
+# updates::auto — "<state>|<YYYY-MM-DD HH:MM>|<count>|<held names>", or
+# nothing when unattended upgrades aren't enabled. Adds to _auto_parse:
+# running (unfinished, but started under 2 h ago), stale and never. count is
+# empty when only the stamp file is readable (not root).
+updates::auto() {
+  local limit now up last state='' when='' count='' held='' epoch='' stamp=''
+  limit=$(updates::_auto_limit)
+  [[ -n $limit ]] || return 0
+  now=${GDAY_NOW:-$(printf '%(%s)T' -1)}
+  last=$(updates::_auto_last)
+  if [[ -n $last ]]; then
+    IFS='|' read -r state when count held <<< "$last"
+    epoch=$(date -d "$when" +%s 2>/dev/null) || epoch=''
+  fi
+  if [[ -n ${GDAY_FIXTURE_DIR:-} ]]; then
+    stamp=$(gday::probe uu-stamp cat)
+  else
+    stamp=$(stat -c %Y /var/lib/apt/periodic/unattended-upgrades-stamp 2>/dev/null) || stamp=''
+  fi
+  [[ $stamp =~ ^[0-9]+$ ]] || stamp=''
+  if [[ -z $epoch ]]; then
+    state=ok; epoch=$stamp; count=''; held=''
+  fi
+
+  # Overdue only counts once the machine has been up long enough for its
+  # Persistent= timer to catch up; otherwise every boot after a long weekend
+  # would start with a false alarm.
+  up=$(os::_uptime_seconds)
+  local settled=0 newest=${epoch:-0}
+  if [[ $up =~ ^[0-9]+$ ]] && (( up >= 7200 )); then settled=1; fi
+  if [[ -n $stamp ]] && (( stamp > newest )); then newest=$stamp; fi
+  if (( newest == 0 )); then
+    if (( settled )); then printf 'never|||'; fi
+    return 0
+  fi
+  if (( now - newest > limit )); then
+    if (( settled )); then state=stale; epoch=$newest; fi
+  elif [[ $state == unfinished ]] && (( now - epoch < 7200 )); then
+    state=running
+  fi
+  printf '%s|%s|%s|%s' "$state" "$(date -d "@$epoch" '+%Y-%m-%d %H:%M')" "$count" "$held"
+}
+
 # gday::build_updates — write updates.txt for the updates tier.
 gday::build_updates() {
   # gday::detect/mkdir isolated via gday::_emit (§5) — same reasoning as

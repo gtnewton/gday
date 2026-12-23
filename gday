@@ -209,7 +209,7 @@ gday::_brief_disks() {
 }
 
 # gday::_brief_identity — the always-present machine rows: IPv4 (iface), MAC,
-# uptime, who is logged in. Same labels and helpers as the full NETWORK and
+# uptime, who is logged in, last unattended upgrade. Same labels and helpers as the full NETWORK and
 # OS sections, so the two views agree; each row omitted if its probe fails.
 gday::_brief_identity() {
   local iface v
@@ -223,6 +223,11 @@ gday::_brief_identity() {
   v=$(os::uptime_str) || v=''
   if [[ -n $v ]]; then render::row 'Uptime' "$v"; fi
   os::logged_in
+  # Taken from the collected STATUS, not re-probed: one read, one answer.
+  # Only a good run is a row; a bad one is a ⚠️ line further down.
+  while IFS= read -r v; do
+    if [[ $v == "${GDAY_INDENT_STR}Auto-update "* ]]; then printf '%s\n' "$v"; break; fi
+  done <<< "$_G_status"
 }
 
 # gday::_render_brief — banner, one summary line, then only what needs
