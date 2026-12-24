@@ -388,9 +388,15 @@ Core glyph-flagged lines:
   back to the stamp file's mtime, no count. Not failures: a block with no
   outcome (`--download-only`), an empty plan (kernel clean-up only), and
   "can not send mail".
-- **Reboot required** — Debian `/run/reboot-required`; Fedora
-  `dnf needs-restarting -r` (exit 1); generic fallback: running kernel ≠ newest
-  installed.
+- **Reboot required** — Debian/Ubuntu `/run/reboot-required`; Fedora
+  `needs-restarting -r` (exit 1); generic fallback (built 2026-12-24): a
+  kernel newer than `uname -r` is installed (`sort -V`). The fallback also
+  runs when the first two say nothing: on Debian the flag exists only if some
+  package writes it. Compare kernel *images* (`/boot/vmlinuz-<release>`,
+  `/lib/modules/<release>/vmlinuz`), never bare `/lib/modules` directories,
+  which outlive removed kernels; and only the running kernel's flavour
+  (`generic`, `lts`, `cloud-amd64`…), or a second installed flavour would
+  warn forever. A rebuild under the same release string is not detected.
 - **Services** — failed units triaged (`lib/units.sh`, 2026-12-11).
   `systemctl --failed --no-legend` for
   names, then one `systemctl show -p …` for all of them. Severity, first

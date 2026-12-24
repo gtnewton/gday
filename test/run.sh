@@ -1250,6 +1250,48 @@ else
 fi
 rm -rf "$pv"
 
+# ── Reboot required: running vs newest installed kernel ──────────────────────
+hdr "reboot required"
+
+# kernel_case <label> <expected 0|1> <running release> [path under the root…]
+# Paths ending in / are directories (a removed kernel's leftover modules).
+kernel_case() {
+  local label=$1 want=$2 kfx kvar f got; shift 2
+  kfx=$(mktemp -d); kvar=$(mktemp -d)
+  printf '%s\n' "$1" > "$kfx/uname"; shift
+  for f in "$@"; do
+    if [[ $f == */* ]]; then mkdir -p "$kfx/${f%/*}"; fi
+    if [[ $f != */ ]]; then : > "$kfx/$f"; fi
+  done
+  env GDAY_FIXTURE_DIR="$kfx" GDAY_VAR="$kvar" "$gday" --updates 2>/dev/null || true
+  got=$(sed -n 's/^reboot=//p' "$kvar/updates.txt" 2>/dev/null) || true
+  if [[ $got == "$want" ]]; then ok "reboot/$label"; else fail "reboot/$label: got «$got», want «$want»"; fi
+  rm -rf "$kfx" "$kvar"
+}
+
+kernel_case debian-newer-installed 1 6.12.121+deb13-amd64 \
+  boot/vmlinuz-6.12.121+deb13-amd64 boot/vmlinuz-6.12.122+deb13-amd64
+kernel_case debian-running-newest 0 6.12.122+deb13-amd64 \
+  boot/vmlinuz-6.12.121+deb13-amd64 boot/vmlinuz-6.12.122+deb13-amd64
+kernel_case debian-point-abi 1 6.12.115+deb13-amd64 \
+  boot/vmlinuz-6.12.115+deb13-amd64 boot/vmlinuz-6.12.115+deb13.1-amd64
+kernel_case numeric-not-lexical 1 6.12.99+deb13-amd64 \
+  boot/vmlinuz-6.12.99+deb13-amd64 boot/vmlinuz-6.12.105+deb13-amd64
+kernel_case leftover-modules-ignored 0 6.12.94+deb13-amd64 \
+  boot/vmlinuz-6.12.94+deb13-amd64 lib/modules/6.12.122+deb13-amd64/
+kernel_case other-flavour-ignored 0 6.12.121+deb13-amd64 \
+  boot/vmlinuz-6.12.121+deb13-amd64 boot/vmlinuz-6.12.122+deb13-cloud-amd64
+kernel_case fedora-newer-installed 1 6.11.4-301.fc41.x86_64 \
+  boot/vmlinuz-6.11.4-301.fc41.x86_64 boot/vmlinuz-6.11.10-300.fc41.x86_64
+kernel_case fedora-rescue-ignored 0 6.11.4-301.fc41.x86_64 \
+  boot/vmlinuz-6.11.4-301.fc41.x86_64 boot/vmlinuz-0-rescue-9f3c2b7a41d04e0c8a5b6c7d8e9f0a1b
+kernel_case arch-upgraded 1 6.12.1-arch1-1 \
+  boot/vmlinuz-linux lib/modules/6.12.4-arch1-1/vmlinuz
+kernel_case arch-lts-beside-mainline 0 6.6.63-1-lts \
+  boot/vmlinuz-linux-lts lib/modules/6.6.63-1-lts/vmlinuz lib/modules/6.12.4-arch1-1/vmlinuz
+kernel_case no-kernels-visible 0 6.12.122+deb13-amd64
+kernel_case flag-file 1 6.12.122+deb13-amd64 reboot-required
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"

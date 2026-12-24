@@ -42,19 +42,50 @@ updates::count() {
   esac
 }
 
+# updates::_flavour <release> — the kernel flavour: everything after the last
+# "-" component that starts with a digit. 6.8.0-40-generic ⇒ generic,
+# 6.12.122+deb13-cloud-amd64 ⇒ cloud-amd64, 6.6.10-1-lts ⇒ lts; empty for
+# Fedora (…-301.fc41.x86_64) and Arch's default kernel (6.12.1-arch1-1).
+updates::_flavour() {
+  local rest=$1 part flavour=''
+  while [[ -n $rest ]]; do
+    part=${rest%%-*}
+    if [[ $part == [0-9]* ]]; then flavour=''; else flavour+="${flavour:+-}$part"; fi
+    if [[ $rest == *-* ]]; then rest=${rest#*-}; else rest=''; fi
+  done
+  printf '%s' "$flavour"
+}
+
+# updates::_newer_kernel — true if an installed kernel is newer than the
+# running one. Only the running kernel's own flavour counts, so linux-lts
+# beside linux (or cloud beside amd64) is not a pending reboot. Kernel images
+# only: a bare /lib/modules/<release> directory often outlives its package.
+# Cannot see a rebuild that keeps the same release string.
+updates::_newer_kernel() {
+  local root=${GDAY_FIXTURE_DIR:-} running flavour f v newest
+  running=$(gday::probe uname uname -r)
+  [[ -n $running ]] || return 1
+  flavour=$(updates::_flavour "$running")
+  local -a releases=("$running")
+  for f in "$root"/boot/vmlinuz-[0-9]* "$root"/lib/modules/*/vmlinuz; do
+    [[ -e $f ]] || continue            # unmatched glob, dangling symlink
+    if [[ $f == */vmlinuz ]]; then v=${f%/vmlinuz}; v=${v##*/}; else v=${f##*/vmlinuz-}; fi
+    if [[ $(updates::_flavour "$v") == "$flavour" ]]; then releases+=("$v"); fi
+  done
+  newest=$(printf '%s\n' "${releases[@]}" | sort -V | tail -n 1)
+  [[ $newest != "$running" ]]
+}
+
 # updates::reboot_required — 1 if a reboot is pending, else 0.
 updates::reboot_required() {
-  if [[ -n ${GDAY_FIXTURE_DIR:-} ]]; then
-    [[ -e $GDAY_FIXTURE_DIR/reboot-required ]] && { printf '1'; return 0; }
-    printf '0'; return 0
-  fi
-  # Debian/Ubuntu: a flag file.
-  [[ -e /run/reboot-required ]] && { printf '1'; return 0; }
+  # Ubuntu, and Debian where unattended-upgrades' kernel hook writes it: a flag.
+  if [[ -e ${GDAY_FIXTURE_DIR:-/run}/reboot-required ]]; then printf '1'; return 0; fi
   # Fedora: needs-restarting -r exits 1 when a reboot is advised.
-  if command -v needs-restarting >/dev/null 2>&1; then
+  if [[ -z ${GDAY_FIXTURE_DIR:-} ]] && command -v needs-restarting >/dev/null 2>&1; then
     needs-restarting -r >/dev/null 2>&1 || { printf '1'; return 0; }
   fi
-  printf '0'
+  # Everywhere else, including a Debian machine where nothing writes the flag.
+  if updates::_newer_kernel; then printf '1'; else printf '0'; fi
 }
 
 # --- unattended-upgrades (Debian/Ubuntu) -------------------------------------
