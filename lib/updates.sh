@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # updates.sh — UPDATES tier (CLAUDE.md §6, §11). Reads already-synced package
 # state only; MUST NOT synchronise databases (no apt-get update / pacman -Sy /
-# dnf makecache). Produces updates.txt: `updates=<n>` and `reboot=<0|1>`.
+# dnf makecache). Produces updates.txt: `updates=<n>`, `reboot=<0|1>`
+# and `boot=<boot id>`, the boot the reboot flag was read in.
 
 [[ -n ${GDAY_UPDATES_SH:-} ]] && return 0
 GDAY_UPDATES_SH=1
@@ -207,12 +208,13 @@ gday::build_updates() {
   # under `set -e` before ever attempting the updates probe below.
   gday::_emit gday::detect
   gday::_emit mkdir -p "$GDAY_VAR"
-  local count reboot tmp
+  local count reboot boot tmp
   count=$(updates::count 2>/dev/null) || count=''
   count=${count//[![:digit:]]/}
   reboot=$(updates::reboot_required 2>/dev/null) || reboot=0
+  boot=$(gday::read_proc boot-id /proc/sys/kernel/random/boot_id) || boot=''
   tmp=$(mktemp "${GDAY_VAR}/.updates.XXXXXX") || return 1
-  printf 'updates=%s\nreboot=%s\n' "${count}" "${reboot}" > "$tmp"
+  printf 'updates=%s\nreboot=%s\nboot=%s\n' "$count" "$reboot" "$boot" > "$tmp"
   chmod 0644 "$tmp"
   mv -f "$tmp" "$GDAY_VAR/updates.txt"
 }

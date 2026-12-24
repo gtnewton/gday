@@ -1292,6 +1292,24 @@ kernel_case arch-lts-beside-mainline 0 6.6.63-1-lts \
 kernel_case no-kernels-visible 0 6.12.122+deb13-amd64
 kernel_case flag-file 1 6.12.122+deb13-amd64 reboot-required
 
+# The cached flag stops counting once the machine has rebooted.
+rfx=$(mktemp -d); rvar=$(mktemp -d)
+: > "$rfx/reboot-required"; printf 'bootA\n' > "$rfx/boot-id"
+env GDAY_FIXTURE_DIR="$rfx" GDAY_VAR="$rvar" "$gday" --updates 2>/dev/null || true
+# reboot_line <label> <yes|no> — is "Reboot required" in STATUS?
+reboot_line() {
+  local out got=no
+  out=$(env GDAY_FIXTURE_DIR="$rfx" GDAY_VAR="$rvar" "$gday" --section status 2>/dev/null) || true
+  if grep -qF 'Reboot required' <<< "$out"; then got=yes; fi
+  if [[ $got == "$2" ]]; then ok "reboot/$1"; else fail "reboot/$1: shown=$got, want $2"; fi
+}
+reboot_line cached-this-boot yes
+printf 'bootB\n' > "$rfx/boot-id"
+reboot_line cached-before-reboot no
+printf 'updates=0\nreboot=1\n' > "$rvar/updates.txt"
+reboot_line cache-without-boot-id yes
+rm -rf "$rfx" "$rvar"
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"

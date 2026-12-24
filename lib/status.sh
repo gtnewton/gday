@@ -55,14 +55,23 @@ status::auto_update() {
   fi
 }
 
-# status::reboot — from the cached reboot flag (updates.txt).
+# status::reboot — from the cached reboot flag (updates.txt). A flag cached in
+# an earlier boot has been dealt with by the reboot since, so it is ignored
+# until the hourly tier looks again. Boot ids, not mtimes: a wrong clock at
+# boot cannot confuse them. No recorded id (older cache) ⇒ the flag stands.
 status::reboot() {
   [[ -r $GDAY_VAR/updates.txt ]] || return 0
-  local line reboot=0
+  local line reboot=0 boot='' now_boot
   while IFS= read -r line; do
-    [[ $line == reboot=* ]] && reboot=${line#reboot=}
+    case $line in
+      reboot=*) reboot=${line#reboot=} ;;
+      boot=*)   boot=${line#boot=} ;;
+    esac
   done < "$GDAY_VAR/updates.txt"
-  [[ $reboot == 1 ]] && render::status "$GDAY_WARN" 'Reboot required'
+  [[ $reboot == 1 ]] || return 0
+  now_boot=$(gday::read_proc boot-id /proc/sys/kernel/random/boot_id)
+  if [[ -n $boot && -n $now_boot && $boot != "$now_boot" ]]; then return 0; fi
+  render::status "$GDAY_WARN" 'Reboot required'
 }
 
 # status::_hint <command> <gloss> — a pointer line with its gloss aligned in a

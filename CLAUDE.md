@@ -397,6 +397,8 @@ Core glyph-flagged lines:
   which outlive removed kernels; and only the running kernel's flavour
   (`generic`, `lts`, `cloud-amd64`…), or a second installed flavour would
   warn forever. A rebuild under the same release string is not detected.
+  `updates.txt` records the boot id with the flag; STATUS ignores a flag from
+  an earlier boot, so the line clears at once after rebooting.
 - **Services** — failed units triaged (`lib/units.sh`, 2026-12-11).
   `systemctl --failed --no-legend` for
   names, then one `systemctl show -p …` for all of them. Severity, first
