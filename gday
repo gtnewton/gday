@@ -37,9 +37,18 @@ GDAY_MOTD=${GDAY_MOTD:-/etc/motd}
 # set there take effect. An invalid value warns and falls back; never aborts.
 gday::_load_conf() {
   local conf=${GDAY_CONF:-/etc/gday/gday.conf}
+  local err
   if [[ -r $conf ]]; then
+    # Tried in a subshell first, only to report a mistake (a syntax error, an
+    # unset variable). Then sourced without -e/-u: under -u, one `$TYPO` would
+    # end gday right here, before it has printed anything.
     # shellcheck source=/dev/null
-    source "$conf" 2>/dev/null || printf 'gday: warning: could not source %s\n' "$conf" >&2
+    err=$( (source "$conf") 2>&1 >/dev/null) \
+      || printf 'gday: warning: problem in %s: %s\n' "$conf" "${err##*"$conf": }" >&2
+    set +eu
+    # shellcheck source=/dev/null
+    source "$conf" 2>/dev/null
+    set -eu
   fi
   # Validate integer fields; reset to default (unset) on bad value. Runs
   # regardless of whether a conf file was found, so a value pre-set in the

@@ -1436,6 +1436,30 @@ else
 fi
 rm -rf "$tl"
 
+# ── Mistakes in gday.conf never stop the banner ───────────────────────────────
+hdr "config mistakes"
+cf=$(mktemp -d)
+# conf_case <label> <first line> — a later line must still apply (unless the
+# file doesn't parse), with a warning on stderr.
+conf_case() {
+  local out
+  printf '%s\nGDAY_EMOJI=0\n' "$2" > "$cf/conf"
+  out=$(env GDAY_CONF="$cf/conf" GDAY_FIXTURE_DIR="$here/test/fixtures" GDAY_VAR="$cf" "$gday" --brief 2>"$cf/err") || true
+  if grep -qF 'gday --full for details' <<< "$out" && [[ $out == *'[!!]'* || $3 == unparsable ]] \
+     && grep -qF 'warning: problem in' "$cf/err"; then
+    ok "config/$1"
+  else
+    fail "config/$1: $(head -c 200 "$cf/err")"
+  fi
+}
+# shellcheck disable=SC2016  # the unexpanded $ is the mistake under test
+conf_case unset-variable 'GDAY_NET_IFACE=$NO_SUCH_VARIABLE' ''
+conf_case syntax-error "GDAY_SECTIONS='banner" unparsable
+printf 'false\nGDAY_EMOJI=0\n' > "$cf/conf"
+out=$(env GDAY_CONF="$cf/conf" GDAY_FIXTURE_DIR="$here/test/fixtures" GDAY_VAR="$cf" "$gday" --brief 2>/dev/null) || true
+if [[ $out == *'[!!]'* ]]; then ok "config/failing-command"; else fail "config/failing-command"; fi
+rm -rf "$cf"
+
 # ── Reboot required: running vs newest installed kernel ──────────────────────
 hdr "reboot required"
 

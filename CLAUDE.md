@@ -584,7 +584,8 @@ Run by `gday-refresh` (inherit root), output appended to STATUS.
 
 Shell-sourced `KEY=value`. **Precedence: compiled defaults < `gday.conf` < CLI
 options.** An invalid value MUST warn (journal/stderr) and fall back to the
-default; it MUST NOT abort (consistent with §1). Keys at minimum: enabled
+default; it MUST NOT abort (consistent with §1), nor may a mistake in the
+file itself: it is sourced without `-e`/`-u`, here and in install.sh. Keys at minimum: enabled
 sections, banner override file + subtitle toggle, network interface override,
 disk include/exclude globs, bar width, alerts
 directory/max-age/max-rows/expect, failed-unit critical/ignore lists and

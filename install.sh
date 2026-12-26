@@ -36,13 +36,16 @@ GDAY_STATIC_ONBOOTSEC=${GDAY_STATIC_ONBOOTSEC:-30s}
 GDAY_UPDATES_ONCALENDAR=${GDAY_UPDATES_ONCALENDAR:-hourly}
 GDAY_REFRESH_INTERVAL=${GDAY_REFRESH_INTERVAL:-5min}
 
+# Without -e/-u: a mistake in the config (`$TYPO`) must not end the install.
+set +eu
 if [[ -r $GDAY_CONF ]]; then
   # shellcheck source=/dev/null
-  source "$GDAY_CONF" 2>/dev/null || true
+  source "$GDAY_CONF" 2>/dev/null
 elif [[ -r $SCRIPT_DIR/etc/gday.conf ]]; then
   # shellcheck source=/dev/null
-  source "$SCRIPT_DIR/etc/gday.conf" 2>/dev/null || true
+  source "$SCRIPT_DIR/etc/gday.conf" 2>/dev/null
 fi
+set -eu
 
 # ── Binary + libs ────────────────────────────────────────────────────────────
 say "installing binary → $GDAY_BIN"
