@@ -98,6 +98,10 @@ Three systemd timer tiers keep the banner fresh without per-login cost:
 | Updates | hourly | Pending update count, reboot-required flag |
 | Refresh | every 5 min | Reads caches + live network/disk/uptime → writes `/etc/motd` and the full report |
 
+Only the updates tier may use the network: `dnf`, `zypper` and `checkupdates`
+refresh expired metadata when asked for updates. If that check fails, the
+updates line is left out, and after three days of failures a ⚠️ says so.
+
 The banner is displayed by the system's pam_motd — no shell hooks, no
 `profile.d` scripts, works identically over SSH and at the console.
 
@@ -105,7 +109,8 @@ The banner is displayed by the system's pam_motd — no shell hooks, no
 
 - Linux with systemd and pam_motd
 - bash ≥ 4, standard coreutils (grep, awk, sed, df, …), `iproute2` (`ip`)
-- Optional: `figlet` or `toilet` for banner art; `dmidecode`, `smartctl`,
+- Optional: `figlet` or `toilet` for hostnames too long for the built-in
+  banner font (over about 10 characters); `dmidecode`, `smartctl`,
   `lspci` for hardware detail (root-only)
 
 No Python, no jq, no package manager dependencies at runtime.
@@ -159,7 +164,7 @@ optional; invalid values warn and fall back to defaults.
 # Show only these sections (default: all)
 GDAY_SECTIONS='banner hardware network disk os status'
 
-# Replace the figlet/toilet/box banner art with a fixed file's content
+# Replace the hostname banner art with a fixed file's content
 # verbatim (e.g. a department logo). Static-tier cached — after editing the
 # file, run `gday --refresh` (or `--static`) to pick it up.
 GDAY_BANNER_FILE=/etc/gday/banner.txt
@@ -313,7 +318,8 @@ g'day is designed to always produce a useful banner:
 
 - Missing tools (`dmidecode`, `lspci`, `smartctl`) → those rows are omitted
 - Not running as root → privileged fields omitted; an advisory line appears
-- figlet/toilet absent → hostname in a plain bordered box
+- Hostname too long for the built-in font and no figlet/toilet → plain
+  bordered box
 - Headless system (no DE) → Desktop line omitted
 - No default route → the NETWORK section is omitted entirely
 - No snapd or flatpak → their counts are left out of EXPLICITLY INSTALLED

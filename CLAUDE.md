@@ -126,8 +126,12 @@ emergent property of scattered guards.
   `gday.conf`. Static uses `OnBootSec=` plus a daily `OnCalendar=`; refresh uses
   `OnUnitActiveSec=5min`.
 - The update tier **MUST NOT** synchronise package databases
-  (`apt-get update`, `pacman -Sy`, `dnf makecache`). It reads already-synced
-  state only; on Arch a stray `-Sy` invites partial-upgrade breakage.
+  (`apt-get update`, `pacman -Sy`, `dnf makecache`); on Arch a stray `-Sy`
+  invites partial-upgrade breakage. The package manager's own *check* command
+  MAY refresh metadata as it normally does (2026-12-26): `dnf check-update`
+  and `zypper list-updates` when theirs has expired, `checkupdates` into its
+  temporary copy. Cached data alone could be stale and wrongly say "up to
+  date". apt's check stays local; the system's own timers sync it.
 
 ## 7. Cache format
 
@@ -433,7 +437,7 @@ Core glyph-flagged lines:
 
 #### Alerts (`lib/alerts.sh`, assemble)
 A core facility for surfacing actionable problems detected by external
-programs gday does not itself run (§18: no network access in any tier, and
+programs gday does not itself run (§18: no network access for this, and
 the assemble tier must stay cheap — it fires every 5 min). A producer writes
 a small text file; gday reads it and renders the non-PASS rows into STATUS
 with a pointer to the fix. This is mechanism, not policy — any producer gets
@@ -590,7 +594,8 @@ motd *path* — an environment override used by tests, not a style key.)
 - Not root in static/updates tier ⇒ privileged fields omitted + one advisory
   line; the rest renders.
 - Headless ⇒ omit Desktop line.
-- figlet/toilet absent ⇒ fallback banner.
+- figlet/toilet absent ⇒ no effect, except that a hostname too wide for the
+  built-in font gets the bordered box (§11).
 - No default route and no `GDAY_NET_IFACE` override ⇒ omit the whole NETWORK
   section, not a header with nothing under it.
 - Absent or empty `alerts.d` ⇒ silent (most machines never run a producer),
@@ -636,7 +641,8 @@ instead; do not rely on how the function happens to be called elsewhere.
 
 - The assemble tier SHOULD be cheap — it runs every 5 min; expensive work
   belongs in the static tier.
-- No network access in any tier.
+- No network access, with one exception: the hourly updates tier's
+  package-manager check (§6). Never in the static or assemble tier.
 - No repeated expensive probes within a run; resolve once, reuse.
 - (No fixed millisecond targets — unmeasurable on unknown hardware.)
 

@@ -6,5 +6,5 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/gday --updates
-# This tier reads already-synced package state only; it MUST NOT and does not
-# sync package databases (no apt-get update / pacman -Sy / dnf makecache).
+# Never syncs package databases (no apt-get update / pacman -Sy / dnf
+# makecache), but dnf, zypper and checkupdates may go online to check.

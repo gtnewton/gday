@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# updates.sh — UPDATES tier (CLAUDE.md §6, §11). Reads already-synced package
-# state only; MUST NOT synchronise databases (no apt-get update / pacman -Sy /
-# dnf makecache). Produces updates.txt: `updates=<n>`, `reboot=<0|1>`
-# and `boot=<boot id>`, the boot the reboot flag was read in; plus
-# `failing=<epoch>`, the first of an unbroken run of failed update checks.
+# updates.sh — UPDATES tier (CLAUDE.md §6, §11). MUST NOT synchronise
+# package databases (no apt-get update / pacman -Sy / dnf makecache), but the
+# check commands may refresh expired metadata themselves: this is the only
+# tier that may use the network (§18). Produces updates.txt: `updates=<n>`,
+# `reboot=<0|1>` and `boot=<boot id>`, the boot the reboot flag was read in;
+# plus `failing=<epoch>`, the first of an unbroken run of failed checks.
 
 [[ -n ${GDAY_UPDATES_SH:-} ]] && return 0
 GDAY_UPDATES_SH=1
