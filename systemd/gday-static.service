@@ -5,6 +5,8 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/gday --static
+# Backstop: a oneshot has no limit by default, and a hung run blocks the rest.
+TimeoutStartSec=15min
 # Failures are tolerated: a non-zero exit means a cache write failed, but
 # partial caches already written are still valid. The refresh timer will read
 # whatever is present. Do not restart; the next timer fire will retry.

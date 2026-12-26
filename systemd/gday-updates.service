@@ -6,5 +6,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/gday --updates
+# Backstop: a oneshot has no limit by default, and a hung run blocks the rest.
+TimeoutStartSec=15min
 # Never syncs package databases (no apt-get update / pacman -Sy / dnf
 # makecache), but dnf, zypper and checkupdates may go online to check.

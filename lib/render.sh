@@ -41,10 +41,23 @@ readonly GDAY_VALUE_COL=$(( GDAY_INDENT + GDAY_LABEL_WIDTH + 1 ))
 # width will leave the trailing rule one cell long/short, which is cosmetic.
 readonly GDAY_EMOJI_CELLS=2
 
+# gday::_timeout <seconds> <command> [args...] — run an external command with a
+# time limit, so one that hangs (df on a dead network mount) costs its own row
+# and not the whole refresh. Exits 124 on timeout; no limit without timeout(1).
+gday::_timeout() {
+  local secs=$1; shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 5 "$secs" "$@"
+  else
+    "$@"
+  fi
+}
+
 # gday::probe <fixture-name> <command> [args...] — THE probe seam shared by all
 # sections. Runs the real command (gated by command -v, failure tolerated per
 # §5), or reads a captured fixture when GDAY_FIXTURE_DIR is set, so every probe
 # is testable off-target. Always succeeds; emits nothing on failure/absence.
+# Limited to GDAY_PROBE_TIMEOUT seconds: 15 here, more in the slower tiers.
 gday::probe() {
   local name=$1; shift
   if [[ -n ${GDAY_FIXTURE_DIR:-} ]]; then
@@ -53,7 +66,7 @@ gday::probe() {
     return 0
   fi
   command -v "$1" >/dev/null 2>&1 || return 0
-  "$@" 2>/dev/null || return 0
+  gday::_timeout "${GDAY_PROBE_TIMEOUT:-15}" "$@" 2>/dev/null || return 0
 }
 
 # gday::read_proc <fixture-name> <real-path> — like gday::probe but for a

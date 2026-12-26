@@ -264,16 +264,22 @@ status::_plugin_safe() {
 # status::plugins — run executables in status.d in filename order; append their
 # stdout verbatim (control bytes stripped per line — §17: a plugin reading an
 # attacker-influenced log could otherwise carry terminal escape sequences into
-# /etc/motd). A plugin that exits non-zero or prints nothing is skipped (§12).
+# /etc/motd). A plugin that exits non-zero or prints nothing is skipped (§12);
+# so is one still running after GDAY_PLUGIN_TIMEOUT seconds, with a warning.
 status::plugins() {
   local dir=${GDAY_PLUGIN_DIR:-/etc/gday/status.d}
   [[ -d $dir ]] || return 0
   status::_plugin_safe "$dir" || return 0
-  local f out line
+  local f out line rc
   for f in "$dir"/*; do
     [[ -f $f && -x $f ]] || continue
     status::_plugin_safe "$f" || continue
-    out=$("$f" 2>/dev/null) || continue
+    rc=0
+    out=$(gday::_timeout "${GDAY_PLUGIN_TIMEOUT:-30}" "$f" 2>/dev/null) || rc=$?
+    if (( rc == 124 || rc == 137 )); then
+      printf 'gday: warning: plugin timed out: %s\n' "$f" >&2
+    fi
+    (( rc == 0 )) || continue
     [[ -n $out ]] || continue
     while IFS= read -r line || [[ -n $line ]]; do
       printf '%s\n' "$(render::sanitize "$line")"

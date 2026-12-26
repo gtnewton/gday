@@ -96,6 +96,8 @@ gday::_write_cache() {
 }
 
 gday::build_static() {
+  # shellcheck disable=SC2034  # read by gday::probe
+  local GDAY_PROBE_TIMEOUT=${GDAY_PROBE_TIMEOUT:-120}
   # Every step isolated via gday::_emit (§5): under `set -e`, a single bare
   # failure here (e.g. gday::packages_build's own `mktemp ... || return 1`)
   # would otherwise abort the whole function before the *other* caches ever

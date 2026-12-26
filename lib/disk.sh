@@ -42,6 +42,8 @@ disk::_mount_allowed() {
 disk::mounts() {
   local out
   out=$(gday::probe df df --output=source,fstype,size,used,pcent,target)
+  # Nothing: most likely timed out on a dead network mount. Local disks only.
+  [[ -n $out ]] || out=$(gday::probe df df -l --output=source,fstype,size,used,pcent,target)
   [[ -n $out ]] || return 0
 
   local line src fs size used pcent target seen=' ' pct

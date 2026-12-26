@@ -1407,6 +1407,35 @@ smart_case unknown-not-counted '✅  SMART healthy (1 disk)' "$ata PASSED" "$ata
 smart_case no-verdict-drops-old-result '' '' ''
 rm -rf "$sfx" "$svar"
 
+# ── Hung commands ─────────────────────────────────────────────────────────────
+hdr "time limits"
+tl=$(mktemp -d); mkdir -p "$tl/bin" "$tl/status.d"; chmod 0755 "$tl/status.d"
+# A df that hangs unless limited to local filesystems (-l).
+cat > "$tl/bin/df" <<'STUB'
+#!/bin/sh
+[ "$1" = -l ] || exec sleep 30
+echo '/dev/sda1 ext4 1000 500 50% /'
+STUB
+printf '#!/bin/sh\nexec sleep 30\n' > "$tl/status.d/10-hangs"
+printf '#!/bin/sh\necho "       after the hung one"\n' > "$tl/status.d/20-fine"
+chmod 0755 "$tl/bin/df" "$tl/status.d/"*
+SECONDS=0
+out=$(env -u GDAY_FIXTURE_DIR PATH="$tl/bin:$PATH" GDAY_PROBE_TIMEOUT=1 GDAY_VAR="$tl" "$gday" --section disk 2>/dev/null) || true
+if grep -qF ' 50% ' <<< "$out" && (( SECONDS < 15 )); then
+  ok "timeout/df-hang-falls-back-to-local"
+else
+  fail "timeout/df-hang-falls-back-to-local (${SECONDS}s)"
+fi
+SECONDS=0
+out=$(env GDAY_FIXTURE_DIR="$here/test/fixtures" GDAY_PLUGIN_TIMEOUT=1 GDAY_PLUGIN_DIR="$tl/status.d" \
+      GDAY_VAR="$tl" "$gday" --section status 2>"$tl/err") || true
+if grep -qF 'after the hung one' <<< "$out" && grep -qF 'plugin timed out' "$tl/err" && (( SECONDS < 15 )); then
+  ok "timeout/hung-plugin-skipped"
+else
+  fail "timeout/hung-plugin-skipped (${SECONDS}s)"
+fi
+rm -rf "$tl"
+
 # ── Reboot required: running vs newest installed kernel ──────────────────────
 hdr "reboot required"
 

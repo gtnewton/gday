@@ -23,7 +23,7 @@ updates::_query() {
     return 0
   fi
   command -v "$1" >/dev/null 2>&1 || return 2
-  out=$("$@" 2>/dev/null) || rc=$?
+  out=$(gday::_timeout "${GDAY_PROBE_TIMEOUT:-15}" "$@" 2>/dev/null) || rc=$?
   if [[ " $ok " != *" $rc "* ]]; then
     printf 'gday: warning: update check failed (%s, exit %d); pending updates unknown\n' "$1" "$rc" >&2
     return 1
@@ -39,7 +39,7 @@ updates::count() {
     apt)
       # Prefer update-notifier's apt-check ("updates;security" on stderr).
       if [[ -z ${GDAY_FIXTURE_DIR:-} ]] && [[ -x /usr/lib/update-notifier/apt-check ]]; then
-        out=$(/usr/lib/update-notifier/apt-check 2>&1) || out=''
+        out=$(gday::_timeout "${GDAY_PROBE_TIMEOUT:-15}" /usr/lib/update-notifier/apt-check 2>&1) || out=''
         # Anything but "N;M" is an error message: ask apt-get instead.
         if [[ $out =~ ^([0-9]+)\;[0-9]+$ ]]; then
           printf '%s' "${BASH_REMATCH[1]}"
@@ -132,7 +132,9 @@ updates::reboot_required() {
   if [[ -e ${GDAY_FIXTURE_DIR:-/run}/reboot-required ]]; then printf '1'; return 0; fi
   # Fedora: needs-restarting -r exits 1 when a reboot is advised.
   if [[ -z ${GDAY_FIXTURE_DIR:-} ]] && command -v needs-restarting >/dev/null 2>&1; then
-    needs-restarting -r >/dev/null 2>&1 || { printf '1'; return 0; }
+    local rc=0
+    gday::_timeout "${GDAY_PROBE_TIMEOUT:-15}" needs-restarting -r >/dev/null 2>&1 || rc=$?
+    if (( rc == 1 )); then printf '1'; return 0; fi
   fi
   # Everywhere else, including a Debian machine where nothing writes the flag.
   if updates::_newer_kernel; then printf '1'; else printf '0'; fi
@@ -251,6 +253,9 @@ updates::auto() {
 
 # gday::build_updates — write updates.txt for the updates tier.
 gday::build_updates() {
+  # Generous: the check may download package metadata over a slow link.
+  # shellcheck disable=SC2034  # read by gday::probe
+  local GDAY_PROBE_TIMEOUT=${GDAY_PROBE_TIMEOUT:-600}
   # gday::detect/mkdir isolated via gday::_emit (§5) — same reasoning as
   # gday::build_static: a bare failure here would abort this whole function
   # under `set -e` before ever attempting the updates probe below.
