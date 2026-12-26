@@ -6,18 +6,35 @@
 [[ -n ${GDAY_STATUS_SH:-} ]] && return 0
 GDAY_STATUS_SH=1
 
-# status::updates — from the cached updates count (updates.txt).
+# Days of failed update checks before STATUS says so. Shorter gaps (a laptop
+# offline for the weekend) are normal and stay silent.
+readonly GDAY_UPDATES_FAIL_DAYS=3
+
+# status::updates — from the cached updates count (updates.txt). A failed
+# check has no count: no line at first, ⚠️ once it has gone on for
+# GDAY_UPDATES_FAIL_DAYS, or brief would say "All clear" indefinitely.
 status::updates() {
   [[ -r $GDAY_VAR/updates.txt ]] || return 0
-  local line count=''
+  local line count='' failing='' now
   while IFS= read -r line; do
-    [[ $line == updates=* ]] && count=${line#updates=}
+    case $line in
+      updates=*) count=${line#updates=} ;;
+      failing=*) failing=${line#failing=} ;;
+    esac
   done < "$GDAY_VAR/updates.txt"
-  [[ $count =~ ^[0-9]+$ ]] || return 0
-  if (( count > 0 )); then
-    render::status "$GDAY_WARN" "${count} update$([[ $count -ne 1 ]] && printf s) available"
-  else
-    render::status "$GDAY_OK" 'System up to date'
+  if [[ $count =~ ^[0-9]+$ ]]; then
+    if (( count > 0 )); then
+      render::status "$GDAY_WARN" "${count} update$([[ $count -ne 1 ]] && printf s) available"
+    else
+      render::status "$GDAY_OK" 'System up to date'
+    fi
+    return 0
+  fi
+  [[ $failing =~ ^[0-9]+$ ]] || return 0
+  now=${GDAY_NOW:-$(printf '%(%s)T' -1)}
+  if (( now - failing >= GDAY_UPDATES_FAIL_DAYS * 86400 )) && updates::_settled; then
+    render::status "$GDAY_WARN" "Update check has been failing since $(date -d "@$failing" '+%Y-%m-%d %H:%M')"
+    render::cont '→ journalctl -u gday-updates.service'
   fi
 }
 

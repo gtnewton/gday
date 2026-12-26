@@ -1250,6 +1250,115 @@ else
 fi
 rm -rf "$pv"
 
+# ── Pending updates: a failed check is unknown, never zero ───────────────────
+hdr "pending updates"
+
+# updates_case <label> <expected count, or 'exit N'> <pm> <command> <exit> <output>
+# Runs updates::count against a stub <command>, so real exit codes are covered.
+updates_case() {
+  local label=$1 want=$2 pm=$3 cmd=$4 rc=$5 text=$6 dir got
+  dir=$(mktemp -d)
+  printf '%s\n' "$text" > "$dir/out"
+  printf '#!/bin/sh\n[ -s "%s" ] && cat "%s"\nexit %s\n' "$dir/out" "$dir/out" "$rc" > "$dir/$cmd"
+  chmod 0755 "$dir/$cmd"
+  # shellcheck disable=SC2016  # expanded by the inner bash
+  got=$(env -u GDAY_FIXTURE_DIR PATH="$dir:$PATH" GDAY_PM="$pm" bash -c \
+    'set -euo pipefail; source "$1/lib/render.sh"; source "$1/lib/updates.sh"; updates::count' \
+    _ "$here" 2>"$dir/err") || got="exit $?"
+  if [[ $got != "$want" ]]; then
+    fail "updates/$label: got «$got», want «$want»"
+  elif [[ $want == "exit 1" ]] && ! grep -qF 'update check failed' "$dir/err"; then
+    fail "updates/$label: failure not logged"
+  else
+    ok "updates/$label"
+  fi
+  rm -rf "$dir"
+}
+
+dnf_out='curl.x86_64    8.15.0-4.fc43    updates
+vim-minimal.x86_64    2:9.1.1-1.fc43    updates
+Obsoleting packages
+new-tool.x86_64    2.0-1.fc43    updates
+    old-tool.x86_64    1.0-1.fc43    updates'
+updates_case dnf-updates-without-obsoletes 2 dnf dnf 100 "$dnf_out"
+updates_case dnf-none 0 dnf dnf 0 ''
+updates_case dnf-failed 'exit 1' dnf dnf 1 ''
+updates_case pacman-updates 1 pacman checkupdates 0 'linux 6.12.1-1 -> 6.12.4-1'
+updates_case pacman-none 0 pacman checkupdates 2 ''
+updates_case pacman-failed 'exit 1' pacman checkupdates 1 ''
+updates_case zypper-updates 1 zypper zypper 0 'v | repo-oss | curl | 8.1 | 8.2 | x86_64'
+updates_case zypper-none 0 zypper zypper 0 'No updates found.'
+updates_case zypper-failed 'exit 1' zypper zypper 7 ''
+# apt-check (Ubuntu) has a fixed path and wins over a stubbed apt-get.
+if [[ ! -x /usr/lib/update-notifier/apt-check ]]; then
+  updates_case apt-updates 1 apt apt-get 0 'Inst curl [8.5.0-2] (8.5.0-2ubuntu1 Ubuntu:24.04)'
+  updates_case apt-none 0 apt apt-get 0 'Reading package lists...'
+  updates_case apt-failed 'exit 1' apt apt-get 100 ''
+fi
+
+# End to end: no answer from the package manager ⇒ no Updates line at all.
+ufx=$(mktemp -d); uvar=$(mktemp -d)
+printf 'ID=fedora\nVERSION_ID=43\n' > "$ufx/os-release"
+env GDAY_FIXTURE_DIR="$ufx" GDAY_VAR="$uvar" "$gday" --updates 2>/dev/null || true
+out=$(env GDAY_FIXTURE_DIR="$ufx" GDAY_VAR="$uvar" "$gday" --section status 2>/dev/null) || true
+if grep -qx 'updates=' "$uvar/updates.txt" && [[ -n $out ]] && ! grep -qiE 'up to date|available' <<< "$out"; then
+  ok "updates/failed-check-not-up-to-date"
+else
+  fail "updates/failed-check-not-up-to-date"
+fi
+: > "$ufx/dnf-check-update"
+env GDAY_FIXTURE_DIR="$ufx" GDAY_VAR="$uvar" "$gday" --updates 2>/dev/null || true
+out=$(env GDAY_FIXTURE_DIR="$ufx" GDAY_VAR="$uvar" "$gday" --section status 2>/dev/null) || true
+if grep -qF 'System up to date' <<< "$out"; then
+  ok "updates/no-updates-is-up-to-date"
+else
+  fail "updates/no-updates-is-up-to-date"
+fi
+
+# A check failing for days warns, in brief too. updates_at <epoch>: run the
+# hourly tier, then print the brief view, both at that time.
+updates_at() {
+  env GDAY_NOW="$1" GDAY_FIXTURE_DIR="$ufx" GDAY_VAR="$uvar" "$gday" --updates 2>/dev/null || true
+  env GDAY_NOW="$1" GDAY_FIXTURE_DIR="$ufx" GDAY_VAR="$uvar" "$gday" --brief 2>/dev/null || true
+}
+# failing_check <label> <yes|no> <brief output>
+failing_check() {
+  local got=no
+  if grep -qF '⚠️  Update check has been failing since' <<< "$3" \
+     && grep -qF '→ journalctl -u gday-updates.service' <<< "$3" \
+     && ! grep -qF 'All clear' <<< "$3"; then got=yes; fi
+  if [[ -n $3 && $got == "$2" ]]; then ok "updates/$1"; else fail "updates/$1: warned=$got, want $2"; fi
+}
+t0=1790000000 day=86400
+printf '90000.00 1.00\n' > "$ufx/uptime"
+rm -f "$ufx/dnf-check-update" "$uvar/updates.txt"
+failing_check failing-just-now-silent no "$(updates_at $t0)"
+failing_check failing-2-days-silent no "$(updates_at $(( t0 + 2 * day )))"
+failing_check failing-3-days-warns yes "$(updates_at $(( t0 + 3 * day )))"
+printf '600.00 1.00\n' > "$ufx/uptime"
+failing_check failing-just-booted-silent no "$(updates_at $(( t0 + 4 * day )))"
+printf '90000.00 1.00\n' > "$ufx/uptime"
+: > "$ufx/dnf-check-update"
+failing_check success-clears-warning no "$(updates_at $(( t0 + 5 * day )))"
+rm -f "$ufx/dnf-check-update"
+failing_check success-restarts-count no "$(updates_at $(( t0 + 6 * day )))"
+printf 'updates=\nreboot=0\nboot=\nfailing=%s\n' $(( t0 + 90 * day )) > "$uvar/updates.txt"
+updates_at $(( t0 + 6 * day )) >/dev/null
+if grep -qx "failing=$(( t0 + 6 * day ))" "$uvar/updates.txt"; then
+  ok "updates/failing-since-future-restarts"
+else
+  fail "updates/failing-since-future-restarts"
+fi
+# No way to check (pacman without checkupdates) is not a failure.
+# shellcheck disable=SC2016  # expanded by the inner bash
+if env -u GDAY_FIXTURE_DIR PATH=/nonexistent GDAY_PM=pacman "$BASH" -c \
+     'source "$1/lib/render.sh"; source "$1/lib/updates.sh"; updates::count; [[ $? == 2 ]]' _ "$here"; then
+  ok "updates/no-tool-is-not-failing"
+else
+  fail "updates/no-tool-is-not-failing"
+fi
+rm -rf "$ufx" "$uvar"
+
 # ── Reboot required: running vs newest installed kernel ──────────────────────
 hdr "reboot required"
 

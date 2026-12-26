@@ -368,11 +368,18 @@ local/console login with no host) so it cannot read as "your" login.
 
 ### Status (`lib/status.sh`, assemble)
 Core glyph-flagged lines:
-- **Updates** — count from `updates.txt`. Per-PM (exact — correctness):
+- **Updates** — count from `updates.txt`. A check that failed is *unknown*,
+  not 0 (2026-12-26): judge by exit status, since a failure prints nothing
+  too; log it and omit the line. After 3 days of nothing but failures (and
+  up ≥ 2 h, as for Auto-update) ⚠️ `Update check has been failing since …`,
+  so brief can't say All clear indefinitely; `failing=<epoch>` in
+  `updates.txt` carries the start. No tool to check with ⇒ silent.
+  Per-PM (exact — correctness):
   - apt: simulate upgrade and count `^Inst`, or `/usr/lib/update-notifier/apt-check`.
-  - dnf: `dnf -q check-update` (exit 100 = updates); count lines.
-  - pacman: `checkupdates` (pacman-contrib; temp db — safe). Absent ⇒ skip,
-    never `-Sy`.
+  - dnf: `dnf -q check-update` (exit 100 = updates, 0 = none); count lines
+    before `Obsoleting packages`, which lists the same packages again.
+  - pacman: `checkupdates` (pacman-contrib; temp db — safe; exit 2 = none).
+    Absent ⇒ skip, never `-Sy`.
   - zypper: `zypper -q list-updates` count.
 - **Auto-update** (2026-12-23) — last `unattended-upgrades` run, only when
   installed and `APT::Periodic::Unattended-Upgrade` is non-zero. A good run

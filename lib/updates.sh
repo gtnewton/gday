@@ -2,45 +2,93 @@
 # updates.sh — UPDATES tier (CLAUDE.md §6, §11). Reads already-synced package
 # state only; MUST NOT synchronise databases (no apt-get update / pacman -Sy /
 # dnf makecache). Produces updates.txt: `updates=<n>`, `reboot=<0|1>`
-# and `boot=<boot id>`, the boot the reboot flag was read in.
+# and `boot=<boot id>`, the boot the reboot flag was read in; plus
+# `failing=<epoch>`, the first of an unbroken run of failed update checks.
 
 [[ -n ${GDAY_UPDATES_SH:-} ]] && return 0
 GDAY_UPDATES_SH=1
 
-# updates::_count_lines — count non-empty lines on stdin.
-updates::_count_lines() { grep -c '[^[:space:]]' || true; }
+# updates::_query <fixture-name> <ok-codes> <command> [args...] — the command's
+# output, only if it exited with one of the space-separated <ok-codes>. Unlike
+# gday::probe this keeps the exit status: a check that failed also prints
+# nothing, and must not be counted as "no updates". Returns 1 on failure (one
+# line to stderr), 2 when the command is absent (silent, §15). Under the
+# fixture seam a missing fixture is a failed check, an empty one no updates.
+updates::_query() {
+  local name=$1 ok=$2 out rc=0; shift 2
+  if [[ -n ${GDAY_FIXTURE_DIR:-} ]]; then
+    [[ -r $GDAY_FIXTURE_DIR/$name ]] || return 1
+    cat -- "$GDAY_FIXTURE_DIR/$name"
+    return 0
+  fi
+  command -v "$1" >/dev/null 2>&1 || return 2
+  out=$("$@" 2>/dev/null) || rc=$?
+  if [[ " $ok " != *" $rc "* ]]; then
+    printf 'gday: warning: update check failed (%s, exit %d); pending updates unknown\n' "$1" "$rc" >&2
+    return 1
+  fi
+  printf '%s\n' "$out"
+}
 
-# updates::count — pending update count for the detected PM, or "" if unknown.
+# updates::count — pending update count for the detected PM. Prints nothing
+# when unknown: returns 1 if the check failed, 2 if there is no way to check.
 updates::count() {
+  local out
   case ${GDAY_PM:-} in
     apt)
       # Prefer update-notifier's apt-check ("updates;security" on stderr).
       if [[ -z ${GDAY_FIXTURE_DIR:-} ]] && [[ -x /usr/lib/update-notifier/apt-check ]]; then
-        local pair
-        pair=$(/usr/lib/update-notifier/apt-check 2>&1) || return 0
-        printf '%s' "${pair%%;*}"
-        return 0
+        out=$(/usr/lib/update-notifier/apt-check 2>&1) || out=''
+        # Anything but "N;M" is an error message: ask apt-get instead.
+        if [[ $out =~ ^([0-9]+)\;[0-9]+$ ]]; then
+          printf '%s' "${BASH_REMATCH[1]}"
+          return 0
+        fi
       fi
       # Fallback: simulate the upgrade and count ^Inst lines. Does NOT sync.
-      gday::probe apt-check apt-get -s -o Debug::NoLocking=true upgrade \
-        | grep -c '^Inst' || true
+      out=$(updates::_query apt-check 0 apt-get -s -o Debug::NoLocking=true upgrade) || return
+      grep -c '^Inst' <<< "$out" || true
       ;;
     dnf)
-      # `dnf check-update` exits 100 when updates exist; count package rows.
-      gday::probe dnf-check-update dnf -q check-update \
-        | awk 'NF>=3 && $1 !~ /^(Obsoleting|Last|Security:)/ {n++} END{print n+0}'
+      # Exits 100 when updates exist, 0 when none, 1 on error. The trailing
+      # "Obsoleting packages" list repeats packages, old and new; stop there.
+      out=$(updates::_query dnf-check-update '0 100' dnf -q check-update) || return
+      awk '/^Obsoleting/ {exit} NF>=3 && $1 !~ /^(Last|Security:)/ {n++} END{print n+0}' <<< "$out"
       ;;
     pacman)
       # checkupdates (pacman-contrib) uses a temp DB copy — safe, never -Sy.
-      command -v checkupdates >/dev/null 2>&1 || [[ -n ${GDAY_FIXTURE_DIR:-} ]] || return 0
-      gday::probe checkupdates checkupdates | updates::_count_lines
+      # Exits 2 when there are no updates, 1 on error.
+      out=$(updates::_query checkupdates '0 2' checkupdates) || return
+      grep -c '[^[:space:]]' <<< "$out" || true
       ;;
     zypper)
-      gday::probe zypper-updates zypper -q list-updates \
-        | awk -F'|' '/^v |^i /{n++} END{print n+0}'
+      out=$(updates::_query zypper-updates 0 zypper -q list-updates) || return
+      awk -F'|' '/^v |^i /{n++} END{print n+0}' <<< "$out"
       ;;
-    *) return 0 ;;
+    *) return 2 ;;
   esac
+}
+
+# updates::_failing_since — epoch at which update checks began failing: carried
+# over from the last updates.txt, or now if that check worked. A time in the
+# future (the clock was wrong then) starts over.
+updates::_failing_since() {
+  local now line since=''
+  now=${GDAY_NOW:-$(printf '%(%s)T' -1)}
+  if [[ -r $GDAY_VAR/updates.txt ]]; then
+    while IFS= read -r line; do
+      [[ $line == failing=* ]] && since=${line#failing=}
+    done < "$GDAY_VAR/updates.txt"
+  fi
+  if [[ $since =~ ^[0-9]+$ ]] && (( since <= now )); then printf '%s' "$since"; else printf '%s' "$now"; fi
+}
+
+# updates::_settled — up long enough for overdue timers to have caught up, so
+# a machine that was off for days doesn't start with a false alarm.
+updates::_settled() {
+  local up
+  up=$(os::_uptime_seconds)
+  [[ $up =~ ^[0-9]+$ ]] && (( up >= 7200 ))
 }
 
 # updates::_flavour <release> — the kernel flavour: everything after the last
@@ -163,7 +211,7 @@ updates::_auto_last() {
 # running (unfinished, but started under 2 h ago), stale and never. count is
 # empty when only the stamp file is readable (not root).
 updates::auto() {
-  local limit now up last state='' when='' count='' held='' epoch='' stamp=''
+  local limit now last state='' when='' count='' held='' epoch='' stamp=''
   limit=$(updates::_auto_limit)
   [[ -n $limit ]] || return 0
   now=${GDAY_NOW:-$(printf '%(%s)T' -1)}
@@ -185,9 +233,8 @@ updates::auto() {
   # Overdue only counts once the machine has been up long enough for its
   # Persistent= timer to catch up; otherwise every boot after a long weekend
   # would start with a false alarm.
-  up=$(os::_uptime_seconds)
   local settled=0 newest=${epoch:-0}
-  if [[ $up =~ ^[0-9]+$ ]] && (( up >= 7200 )); then settled=1; fi
+  if updates::_settled; then settled=1; fi
   if [[ -n $stamp ]] && (( stamp > newest )); then newest=$stamp; fi
   if (( newest == 0 )); then
     if (( settled )); then printf 'never|||'; fi
@@ -208,13 +255,15 @@ gday::build_updates() {
   # under `set -e` before ever attempting the updates probe below.
   gday::_emit gday::detect
   gday::_emit mkdir -p "$GDAY_VAR"
-  local count reboot boot tmp
-  count=$(updates::count 2>/dev/null) || count=''
+  local count reboot boot tmp rc=0 failing=''
+  count=$(updates::count) || rc=$?
+  if (( rc == 1 )); then failing=$(updates::_failing_since) || failing=''; fi
   count=${count//[![:digit:]]/}
   reboot=$(updates::reboot_required 2>/dev/null) || reboot=0
   boot=$(gday::read_proc boot-id /proc/sys/kernel/random/boot_id) || boot=''
   tmp=$(mktemp "${GDAY_VAR}/.updates.XXXXXX") || return 1
   printf 'updates=%s\nreboot=%s\nboot=%s\n' "$count" "$reboot" "$boot" > "$tmp"
+  if [[ -n $failing ]]; then printf 'failing=%s\n' "$failing" >> "$tmp"; fi
   chmod 0644 "$tmp"
   mv -f "$tmp" "$GDAY_VAR/updates.txt"
 }
