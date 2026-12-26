@@ -759,6 +759,14 @@ and a degradation test with optional commands forced absent.
 - IPv6 for the Network section — out of scope for v1; revisit if a real
   machine needs it. Confirmed 2026-12-11: stays open, not now.
 
+Possible future features, not defects (noted 2026-12-26):
+
+- **ZFS in DISK USAGE.** Only sources with a path (`/dev/…`) are listed, so
+  ZFS datasets (`tank/data`) are not. No machine here uses ZFS.
+- **Tidier VM disk rows.** A virtual disk that reports no model or serial has
+  other columns shown in their place (`vda: 20G (20G)`); reading `lsblk -P`
+  key/value pairs would fix it.
+
 ## Project state
 
 This project maintains `STATE.md` at the root. Read it at the start of any

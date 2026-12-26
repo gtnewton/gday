@@ -324,6 +324,8 @@ g'day is designed to always produce a useful banner:
 - No default route → the NETWORK section is omitted entirely
 - No snapd or flatpak → their counts are left out of EXPLICITLY INSTALLED
 - Any probe failure → that row omitted; all other sections unaffected
+- A command or plugin that hangs → stopped after a time limit, then the same
+- A mistake in `gday.conf` → a warning in the journal; the banner still builds
 
 ## Layout
 
@@ -331,9 +333,14 @@ Output is fixed at 80 columns. The refresh timer has no attached terminal, so
 per-login width adaptation is impossible by design — the fixed width is an
 honest constraint, not a deficiency.
 
+## Possible future features
+
+- ZFS datasets in DISK USAGE (today: filesystems on block devices only)
+- Tidier Storage rows for virtual disks that report no model or serial number
+
 ## License
 
-MIT, except `lib/fonts/ansi-shadow.flf`: the third-party ANSI Shadow FIGfont,
+MIT (see [LICENSE](LICENSE)), except `lib/fonts/ansi-shadow.flf`: the third-party ANSI Shadow FIGfont,
 shipped unmodified with its original header. Its author is unrecorded and it
 carries no licence statement; it is included as it is widely redistributed
 in FIGlet font collections.
