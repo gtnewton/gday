@@ -364,7 +364,10 @@ it yet. logind rather than `who`: utmp lists one graphical login twice
 Last login: most recent login on the machine, system-wide — from `last`,
 never personalized to the viewer (§3). Always names the account
 (`<user> from <host> · <date> <time>`, or `<user> · <date> <time>` for a
-local/console login with no host) so it cannot read as "your" login.
+local/console login with no host) so it cannot read as "your" login. A local
+session's host field is junk ("login screen", "tty2", a terminal's "f"), so
+the address from `last -i` decides: loopback or `0.0.0.0` ⇒ `localhost`,
+unless the host is itself an address (mosh).
 
 ### Status (`lib/status.sh`, assemble)
 Core glyph-flagged lines:

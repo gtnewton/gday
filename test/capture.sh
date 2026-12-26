@@ -38,6 +38,9 @@ cap dmidecode-system   dmidecode -t system
 cap dmidecode-baseboard dmidecode -t baseboard
 cap dmidecode-memory   dmidecode -t memory
 
+cap last    last -n 5 -w --time-format iso
+cap last-ip last -n 5 -w -i --time-format iso
+
 cap df df --output=source,fstype,size,used,pcent,target
 cap systemctl-failed systemctl --failed --no-legend
 

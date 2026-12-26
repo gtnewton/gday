@@ -1359,6 +1359,29 @@ else
 fi
 rm -rf "$ufx" "$uvar"
 
+# ── Last login: local sessions read as localhost ──────────────────────────────
+hdr "last login host"
+
+# login_case <label> <expected "from"> <host field> <address, '' = no -i>
+login_case() {
+  local label=$1 want=$2 lfx out ts=2026-12-26T14:11:35-07:00; lfx=$(mktemp -d)
+  printf 'greg     pts/2        %-16s %s   still logged in\n' "$3" "$ts" > "$lfx/last"
+  if [[ -n $4 ]]; then
+    printf 'greg     pts/2        %-16s %s   still logged in\n' "$4" "$ts" > "$lfx/last-ip"
+  fi
+  out=$(env GDAY_FIXTURE_DIR="$lfx" GDAY_VAR="$lfx" "$gday" --section os 2>/dev/null | grep 'Last login') || true
+  if [[ $out == *"greg from $want · 2026-"* ]]; then ok "last-login/$label"; else fail "last-login/$label: $out"; fi
+  rm -rf "$lfx"
+}
+login_case terminal-junk-host localhost f 0.0.0.0
+login_case login-screen localhost 'login screen' 0.0.0.0
+login_case tmux localhost 'tmux(73233).%0' 0.0.0.0
+login_case ssh-loopback localhost ::1 ::1
+login_case remote-ip 203.0.113.42 203.0.113.42 203.0.113.42
+login_case remote-name bigfig bigfig 203.0.113.42
+login_case mosh-keeps-address '203.0.113.42 via mosh [123]' '203.0.113.42 via mosh [123]' 0.0.0.0
+login_case address-unknown bigfig bigfig ''
+
 # ── Reboot required: running vs newest installed kernel ──────────────────────
 hdr "reboot required"
 
