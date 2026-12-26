@@ -4,7 +4,7 @@
 # operation (e.g. cannot write /etc/motd) exits non-zero (§5).
 set -euo pipefail
 
-readonly GDAY_VERSION='0.1.0-rc1'
+readonly GDAY_VERSION='0.1.0'
 
 # Total assembled-output length budget (§9): a soft warning, not enforcement —
 # g'day never truncates a real section to fit. Assemble warns to stderr once
