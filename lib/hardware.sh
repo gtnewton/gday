@@ -236,18 +236,33 @@ hw::storage() {
   done <<< "$out"
 }
 
+# hw::_smart_state — PASSED, WARNING or FAILED from `smartctl -H` on stdin;
+# nothing when the disk gave no verdict. ATA and NVMe print "… test result:
+# PASSED|FAILED!|UNKNOWN!". SAS/SCSI print "SMART Health Status: OK", or the
+# problem in words with its code: asc=b is a warning (e.g. temperature),
+# anything else (asc=5d) a predicted failure.
+hw::_smart_state() {
+  awk '
+    /self-assessment test result:/ { sub(/.*test result:[ \t]*/, ""); v = $0; exit }
+    /SMART Health Status:/         { sub(/.*Health Status:[ \t]*/, ""); v = $0; exit }
+    END {
+      if (v == "" || v ~ /^UNKNOWN/)     exit
+      if (v ~ /^(PASSED|OK)/)            print "PASSED"
+      else if (v ~ /^WARNING|\[asc=b,/)  print "WARNING"
+      else                               print "FAILED"
+    }'
+}
+
 # hw::smart_build — run smartctl -H on each real disk and write smart.txt.
-# Called by gday::build_static (static tier, root). Each line: "name: PASSED|FAILED".
+# Called by gday::build_static (static tier, root). Each line: "name: <state>".
+# No verdict from any disk (or no smartctl) removes the file: an old "healthy"
+# must not outlive the check that produced it.
 hw::smart_build() {
   # In fixture mode, skip the root and tool checks so SMART is testable without root.
   if [[ -z ${GDAY_FIXTURE_DIR:-} ]]; then
     [[ ${GDAY_ROOT:-0} -eq 1 ]] || return 0
-    command -v smartctl >/dev/null 2>&1 || return 0
   fi
-  local lsblk_out line name rest type tmp result
-  lsblk_out=$(hw::_lsblk_out)
-  [[ -n $lsblk_out ]] || return 0
-  lsblk_out=$(awk '{$1=$1; print}' <<< "$lsblk_out")
+  local line name rest type tmp state
   tmp=$(mktemp "${GDAY_VAR}/.smart.XXXXXX") || return 0
   while IFS= read -r line; do
     read -r name rest <<< "$line"
@@ -255,18 +270,14 @@ hw::smart_build() {
     type=${rest##* }
     [[ $type == disk ]] || continue
     [[ $name == zram* ]] && continue
-    result=$(gday::probe "smartctl-${name}" smartctl -H "/dev/${name}") || true
-    if grep -q 'PASSED' <<< "$result"; then
-      printf '%s: PASSED\n' "$name" >> "$tmp"
-    elif grep -q 'FAILED' <<< "$result"; then
-      printf '%s: FAILED\n' "$name" >> "$tmp"
-    fi
-  done <<< "$lsblk_out"
+    state=$(gday::probe "smartctl-${name}" smartctl -H "/dev/${name}" | hw::_smart_state) || true
+    [[ -n $state ]] && printf '%s: %s\n' "$name" "$state" >> "$tmp"
+  done < <(hw::_lsblk_out | awk '{$1=$1; print}')
   if [[ -s $tmp ]]; then
     chmod 0644 "$tmp"
     mv -f "$tmp" "${GDAY_VAR}/smart.txt"
   else
-    rm -f "$tmp"
+    rm -f "$tmp" "${GDAY_VAR}/smart.txt"
   fi
 }
 

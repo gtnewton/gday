@@ -1382,6 +1382,31 @@ login_case remote-name bigfig bigfig 203.0.113.42
 login_case mosh-keeps-address '203.0.113.42 via mosh [123]' '203.0.113.42 via mosh [123]' 0.0.0.0
 login_case address-unknown bigfig bigfig ''
 
+# ── SMART verdicts ────────────────────────────────────────────────────────────
+hdr "smart"
+sfx=$(mktemp -d); svar=$(mktemp -d)
+printf 'sda ACME S1 900G disk\nsdb ACME S2 900G disk\n' > "$sfx/lsblk"
+ata='SMART overall-health self-assessment test result:' sas='SMART Health Status:'
+# smart_case <label> <expected line, '' = none> <sda verdict> <sdb verdict>
+smart_case() {
+  local out
+  rm -f "$sfx"/smartctl-*
+  if [[ -n $3 ]]; then printf '%s\n' "$3" > "$sfx/smartctl-sda"; fi
+  if [[ -n $4 ]]; then printf '%s\n' "$4" > "$sfx/smartctl-sdb"; fi
+  env GDAY_FIXTURE_DIR="$sfx" GDAY_VAR="$svar" "$gday" --static 2>/dev/null || true
+  out=$(env GDAY_FIXTURE_DIR="$sfx" GDAY_VAR="$svar" "$gday" --section status 2>/dev/null | grep SMART | sed 's/^ *//') || true
+  if [[ $out == "$2" ]]; then ok "smart/$1"; else fail "smart/$1: got «$out», want «$2»"; fi
+}
+smart_case ata-and-sas-healthy '✅  SMART healthy (2 disks)' "$ata PASSED" "$sas OK"
+smart_case sas-failing '❌  SMART: 1 of 2 disks failing' "$ata PASSED" \
+  "$sas FAILURE PREDICTION THRESHOLD EXCEEDED [asc=5d, ascq=10]"
+smart_case ata-failing '❌  SMART: 1 of 2 disks failing' "$ata FAILED!" "$sas OK"
+smart_case sas-warning '⚠️  SMART: warning on 1 of 2 disks' "$ata PASSED" \
+  "$sas WARNING - SPECIFIED TEMPERATURE EXCEEDED [asc=b, ascq=1]"
+smart_case unknown-not-counted '✅  SMART healthy (1 disk)' "$ata PASSED" "$ata UNKNOWN!"
+smart_case no-verdict-drops-old-result '' '' ''
+rm -rf "$sfx" "$svar"
+
 # ── Reboot required: running vs newest installed kernel ──────────────────────
 hdr "reboot required"
 

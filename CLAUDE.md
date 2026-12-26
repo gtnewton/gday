@@ -431,7 +431,11 @@ Core glyph-flagged lines:
   only ⇒ brief stays All clear); ignored ones are only counted.
   `reset-failed` deliberately not suggested — it only hides an understood
   failure until reboot.
-- **Disks** — summarise SMART results cached by the static tier.
+- **Disks** — summarise SMART results cached by the static tier. ATA/NVMe say
+  `test result: PASSED|FAILED!|UNKNOWN!`; SAS says `SMART Health Status: OK`
+  or the problem in words (`asc=b` ⇒ ⚠️ warning, otherwise ❌). Unknown or no
+  verdict ⇒ disk not counted; none at all ⇒ `smart.txt` is removed, so an old
+  "healthy" can't outlive the check (2026-12-26).
 - **Alerts** — see the dedicated subsection below, rendered between Disks and
   the `status.d` plugins.
 

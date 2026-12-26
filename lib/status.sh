@@ -223,19 +223,24 @@ status::services() {
 }
 
 # status::disks — summarise SMART results cached by the static tier (smart.txt:
-# one "device: PASSED|FAILED" line per disk).
+# one "device: PASSED|WARNING|FAILED" line per disk).
 status::disks() {
   [[ -r $GDAY_VAR/smart.txt ]] || return 0
-  local line res total=0 bad=0
+  local line res total=0 bad=0 warn=0
   while IFS= read -r line; do
     [[ -n $line ]] || continue
     res=${line##*:}
     (( total++ ))
-    [[ $res == *FAIL* ]] && (( bad++ ))
+    case $res in
+      *FAILED*)  (( bad++ )) ;;
+      *WARNING*) (( warn++ )) ;;
+    esac
   done < "$GDAY_VAR/smart.txt"
   (( total > 0 )) || return 0
   if (( bad > 0 )); then
     render::status "$GDAY_FAULT" "SMART: ${bad} of ${total} disk$([[ $total -ne 1 ]] && printf s) failing"
+  elif (( warn > 0 )); then
+    render::status "$GDAY_WARN" "SMART: warning on ${warn} of ${total} disk$([[ $total -ne 1 ]] && printf s)"
   else
     render::status "$GDAY_OK" "SMART healthy (${total} disk$([[ $total -ne 1 ]] && printf s))"
   fi
